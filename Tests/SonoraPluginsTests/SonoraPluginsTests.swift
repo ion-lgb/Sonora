@@ -1,0 +1,283 @@
+import Foundation
+import Network
+import Synchronization
+import Testing
+@testable import SonoraCore
+@testable import SonoraData
+@testable import SonoraPlugins
+
+@Suite("SonoraPlugins Tests")
+struct SonoraPluginsTests {
+    /// Lightweight loopback HTTP server on 127.0.0.1 for testing `lx.request`.
+    final class LoopbackServer: @unchecked Sendable {
+        private let listener: NWListener
+        private let queue = DispatchQueue(label: "com.sonora.test.loopback")
+        let port: UInt16
+
+        init() throws {
+            let params = NWParameters.tcp
+            self.listener = try NWListener(using: params, on: .any)
+            let sem = DispatchSemaphore(value: 0)
+            let portBox = Atomic<UInt16>(0)
+
+            listener.stateUpdateHandler = { [listener] state in
+                if case .ready = state {
+                    portBox.store(listener.port?.rawValue ?? 0, ordering: .releasing)
+                    sem.signal()
+                }
+            }
+
+            let connQueue = self.queue
+            listener.newConnectionHandler = { conn in
+                conn.start(queue: connQueue)
+                conn.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
+                    let reqText = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+                    let firstLine = reqText.components(separatedBy: "\r\n").first ?? ""
+                    let path = firstLine.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+
+                    let statusLine: String
+                    let jsonBody: String
+                    if path.contains("q=flac24bit") {
+                        statusLine = "HTTP/1.1 404 Not Found"
+                        jsonBody = #"{"error":"Hi-Res unavailable"}"#
+                    } else if path.contains("/resolve") {
+                        let q = Self.queryParam(named: "q", in: path) ?? "320k"
+                        let sign = Self.queryParam(named: "sign", in: path) ?? ""
+                        statusLine = "HTTP/1.1 200 OK"
+                        jsonBody = #"{"url":"http://127.0.0.1/audio/song.\#(q).flac","sign":"\#(sign)","quality":"\#(q)"}"#
+                    } else {
+                        statusLine = "HTTP/1.1 200 OK"
+                        jsonBody = #"{"ok":true}"#
+                    }
+
+                    let resp = """
+                    \(statusLine)\r
+                    Content-Type: application/json\r
+                    Content-Length: \(jsonBody.utf8.count)\r
+                    Connection: close\r
+                    \r
+                    \(jsonBody)
+                    """
+                    conn.send(content: Data(resp.utf8), completion: .contentProcessed { _ in
+                        conn.cancel()
+                    })
+                }
+            }
+
+            listener.start(queue: queue)
+            sem.wait()
+            self.port = portBox.load(ordering: .acquiring)
+        }
+
+        deinit {
+            listener.cancel()
+        }
+
+        private static func queryParam(named name: String, in path: String) -> String? {
+            guard let comps = URLComponents(string: "http://localhost\(path)") else { return nil }
+            return comps.queryItems?.first(where: { $0.name == name })?.value
+        }
+    }
+
+    @Test("LXCustomSourceRuntime executes crypto/buffer/zlib/request and supports quality switching & fallback")
+    func lxRuntimeFullFlow() async throws {
+        let server = try LoopbackServer()
+        let baseURL = "http://127.0.0.1:\(server.port)"
+
+        let script = """
+        /**
+         * @name Test LX Source
+         * @description Full bridge integration test
+         * @version 2.1.0
+         * @author SonoraTester
+         * @homepage https://example.com
+         */
+        const { EVENT_NAMES, request, on, send, utils, currentScriptInfo } = globalThis.lx;
+
+        // Exercise buffer, crypto, and zlib
+        const rawBuf = utils.buffer.from('hello-sonora', 'utf8');
+        const b64 = utils.buffer.bufToString(rawBuf, 'base64');
+        const roundtrip = utils.buffer.bufToString(utils.buffer.from(b64, 'base64'), 'utf8');
+        if (roundtrip !== 'hello-sonora') throw new Error('Buffer roundtrip failed');
+
+        const key = utils.buffer.from('1234567890123456', 'utf8');
+        const iv = utils.buffer.from('6543210987654321', 'utf8');
+        const enc = utils.crypto.aesEncrypt(rawBuf, 'aes-128-cbc', key, iv);
+        const dec = utils.crypto.aesDecrypt(enc, 'aes-128-cbc', key, iv);
+        if (utils.buffer.bufToString(dec, 'utf8') !== 'hello-sonora') throw new Error('AES roundtrip failed');
+
+        const zipped = utils.zlib.deflate(rawBuf);
+        const unzipped = utils.zlib.inflate(zipped);
+        if (utils.buffer.bufToString(unzipped, 'utf8') !== 'hello-sonora') throw new Error('Zlib roundtrip failed');
+
+        const rnd = utils.crypto.randomBytes(16);
+        if (rnd.length !== 16) throw new Error('randomBytes size mismatch');
+
+        if (currentScriptInfo.name !== 'Test LX Source') throw new Error('currentScriptInfo missing');
+
+        on(EVENT_NAMES.request, ({ source, action, info }) => {
+          if (action !== 'musicUrl') return Promise.reject(new Error('Unsupported action'));
+          const q = info.type;
+          const id = info.musicInfo.songmid;
+          const sign = utils.crypto.md5(id + ':' + q);
+          return new Promise((resolve, reject) => {
+            request(`\(baseURL)/resolve?id=${id}&q=${q}&sign=${sign}`, {
+              method: 'GET',
+              headers: { 'X-Client': 'Sonora' }
+            }, (err, resp) => {
+              if (err) return reject(err);
+              if (resp.statusCode !== 200 || !resp.body.url) {
+                return reject(new Error('HTTP ' + resp.statusCode));
+              }
+              resolve({
+                url: resp.body.url,
+                headers: { 'X-Sign': resp.body.sign },
+                type: resp.body.quality
+              });
+            });
+          });
+        });
+
+        send(EVENT_NAMES.inited, {
+          sources: {
+            kw: {
+              name: 'Demo KW',
+              type: 'music',
+              actions: ['musicUrl'],
+              qualitys: ['128k', '320k', 'flac', 'flac24bit']
+            }
+          }
+        });
+        """
+
+        let runtime = LXCustomSourceRuntime(id: "lx-test", script: script)
+        let caps = try await runtime.load()
+        #expect(caps.count == 1)
+        #expect(caps.first?.sourceKey == "kw")
+        #expect(caps.first?.qualities == [.standard128, .high320, .losslessFlac, .hiRes24Bit])
+
+        let trackWithSubset = Track(
+            id: "r1",
+            title: "Test Song",
+            artist: "Tester",
+            sourceKind: .remotePlugin,
+            sourceKey: "kw",
+            remoteId: "song_99",
+            availableQualities: [.standard128, .high320, .losslessFlac]
+        )
+
+        #expect(runtime.availableQualities(for: trackWithSubset) == [.standard128, .high320, .losslessFlac])
+
+        // Request 320k directly
+        let stream320 = try await runtime.resolveStream(for: trackWithSubset, preferredQuality: .high320, allowFallback: false)
+        #expect(stream320.quality == .high320)
+        #expect(stream320.url.absoluteString.contains("song.320k.flac"))
+        #expect(stream320.headers["X-Sign"]?.count == 32)
+
+        // Switch quality to flac
+        let streamFlac = try await runtime.resolveStream(for: trackWithSubset, preferredQuality: .losslessFlac, allowFallback: false)
+        #expect(streamFlac.quality == .losslessFlac)
+        #expect(streamFlac.url.absoluteString.contains("song.flac.flac"))
+
+        // Track declaring flac24bit where server 404s -> strict fails, fallback degrades to flac
+        let hiResTrack = Track(
+            id: "r2",
+            title: "HiRes Song",
+            sourceKind: .remotePlugin,
+            sourceKey: "kw",
+            remoteId: "song_hr",
+            availableQualities: [.high320, .losslessFlac, .hiRes24Bit]
+        )
+
+        await #expect(throws: PluginError.self) {
+            _ = try await runtime.resolveStream(for: hiResTrack, preferredQuality: .hiRes24Bit, allowFallback: false)
+        }
+
+        let downgraded = try await runtime.resolveStream(for: hiResTrack, preferredQuality: .hiRes24Bit, allowFallback: true)
+        #expect(downgraded.quality == .losslessFlac)
+    }
+
+    @Test("SonoraJSCatalogRuntime and PluginManager install, persist, and route plugins")
+    func catalogAndPluginManager() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoraPluginsTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = try SQLiteStore(databaseURL: dir.appendingPathComponent("db.sqlite"))
+        let manager = try PluginManager(store: store, pluginsDirectory: dir.appendingPathComponent("Plugins"))
+
+        let catalogScript = """
+        /**
+         * @name Test Catalog
+         * @version 1.2.0
+         * @author Sonora
+         * @sourceKey kw
+         */
+        globalThis.sonoraPlugin = {
+          name: 'Test Catalog',
+          sourceKey: 'kw',
+          async search(query, page, limit) {
+            return {
+              tracks: [
+                {
+                  id: 'kw-100',
+                  sourceKey: 'kw',
+                  title: query + ' Live',
+                  artist: 'Artist A',
+                  album: 'Album A',
+                  duration: 240,
+                  qualities: ['128k', '320k', 'flac']
+                }
+              ],
+              total: 1,
+              hasMore: false
+            };
+          },
+          async getLyric(track) {
+            return { lrc: '[00:00.00]' + track.title };
+          }
+        };
+        """
+
+        let lxScript = """
+        /**
+         * @name Test LX Mini
+         * @version 1.0.0
+         */
+        const { EVENT_NAMES, on, send } = globalThis.lx;
+        on(EVENT_NAMES.request, ({ info }) => Promise.resolve(`https://cdn.example.com/${info.musicInfo.id}.${info.type}.flac`));
+        send(EVENT_NAMES.inited, {
+          sources: {
+            kw: { name: 'KW', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac'] }
+          }
+        });
+        """
+
+        let catRec = try await manager.installPlugin(scriptContent: catalogScript, fileName: "test-cat.js")
+        let lxRec = try await manager.installPlugin(scriptContent: lxScript, fileName: "test-lx.js")
+
+        #expect(catRec.kind == .sonoraCatalog)
+        #expect(lxRec.kind == .lxCustomSource)
+        #expect(lxRec.isPrimaryStreamSource == true)
+
+        // Reload in a fresh PluginManager backed by same SQLiteStore
+        let reloadedManager = try PluginManager(store: store, pluginsDirectory: dir.appendingPathComponent("Plugins"))
+        let loadedRecords = try await reloadedManager.loadAll()
+        #expect(loadedRecords.count == 2)
+
+        let searchResults = await reloadedManager.searchAllCatalogs(query: "Sky")
+        #expect(searchResults.count == 1)
+        let firstTrack = try #require(searchResults.first?.tracks.first)
+        #expect(firstTrack.title == "Sky Live")
+
+        let qualities = await reloadedManager.availableQualities(for: firstTrack)
+        #expect(qualities == [.standard128, .high320, .losslessFlac])
+
+        let stream = try await reloadedManager.resolveStream(for: firstTrack, preferredQuality: .high320, allowFallback: false)
+        #expect(stream.url.absoluteString == "https://cdn.example.com/kw-100.320k.flac")
+
+        let lyric = await reloadedManager.fetchLyric(for: firstTrack)
+        #expect(lyric?.lrc == "[00:00.00]Sky Live")
+    }
+}

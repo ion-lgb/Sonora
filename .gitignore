@@ -1,0 +1,9 @@
+.build/
+.swiftpm/
+build/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+Sonora.xcodeproj/xcuserdata/
+Sonora.xcodeproj/project.xcworkspace/xcuserdata/

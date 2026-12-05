@@ -1,0 +1,206 @@
+import SonoraCore
+import SwiftUI
+
+struct MainSplitView: View {
+    @Bindable var appState: AppState
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 0) {
+                // Full-height Apple Music macOS Vibrant Sidebar (leaves room at top for window traffic lights)
+                SidebarView(appState: appState)
+                    .padding(.top, 28)
+                    .frame(width: 235)
+                    .overlay(alignment: .trailing) {
+                        Rectangle()
+                            .fill(appState.themeManager.subtleStroke)
+                            .frame(width: 0.5)
+                    }
+
+                // Right Area: Unified Top Player Toolbar + Main Stage + Optional Queue Drawer
+                VStack(spacing: 0) {
+                    TopPlayerToolbarView(appState: appState)
+
+                    HStack(spacing: 0) {
+                        mainContentStage
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(stageBackground)
+
+                        if appState.showQueueDrawer {
+                            QueueDrawerView(appState: appState)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
+                    }
+                }
+            }
+            .ignoresSafeArea(.container, edges: .top)
+
+            // Playback error toast
+            if let errorMsg = appState.playbackErrorMessage {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(.white)
+                        Text(errorMsg)
+                            .font(.subheadline)
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                        Spacer()
+                        Button("关闭") {
+                            appState.playbackErrorMessage = nil
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.red.opacity(0.92))
+                            .shadow(radius: 12)
+                    )
+                    .padding(20)
+                    .frame(maxWidth: 520)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            // Full-window Apple Music Immersive Fluid Lyrics Overlay
+            if appState.showImmersiveLyrics {
+                ImmersiveLyricsView(appState: appState)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .zIndex(50)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var stageBackground: some View {
+        if appState.themeManager.selectedTheme == .dynamicAlbumAura {
+            let p = appState.themeManager.auraPalette
+            LinearGradient(
+                colors: [p.tertiary.opacity(0.65), Color(red: 0.08, green: 0.08, blue: 0.11)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        } else {
+            appState.themeManager.contentBackground
+        }
+    }
+
+    @ViewBuilder
+    private var mainContentStage: some View {
+        switch appState.selectedDestination {
+        case .search:
+            SearchDiscoverView(appState: appState)
+
+        case .recentlyAdded:
+            AlbumGridView(appState: appState, title: "最近添加", albums: appState.albums)
+
+        case .albums:
+            AlbumGridView(appState: appState, title: "专辑", albums: appState.albums)
+
+        case .artists:
+            artistsSplitStage
+
+        case .songs:
+            LibraryTracksView(
+                appState: appState,
+                title: "歌曲",
+                subtitle: "共 \(appState.allTracks.count) 首本地与分轨音乐",
+                tracks: appState.allTracks
+            )
+
+        case .losslessAndCue:
+            LibraryTracksView(
+                appState: appState,
+                title: "无损与 CUE 分轨",
+                subtitle: "FLAC / ALAC / APE / WAV / DSD / CUE 整轨拆分曲目",
+                tracks: appState.losslessAndCueTracks
+            )
+
+        case .favorites:
+            LibraryTracksView(
+                appState: appState,
+                title: "我喜欢的音乐",
+                subtitle: "共 \(appState.favoriteTracks.count) 首收藏曲目",
+                tracks: appState.favoriteTracks
+            )
+
+        case .playlist(let playlistId):
+            let playlistName = appState.playlists.first(where: { $0.id == playlistId })?.name ?? "播放列表"
+            LibraryTracksView(
+                appState: appState,
+                title: playlistName,
+                subtitle: "共 \(appState.selectedPlaylistTracks.count) 首曲目",
+                tracks: appState.selectedPlaylistTracks
+            )
+
+        case .plugins:
+            PluginManagerView(appState: appState)
+
+        case .settings:
+            SettingsView(appState: appState)
+        }
+    }
+
+    private var artistsSplitStage: some View {
+        let artists = appState.artists
+        let activeArtist = appState.selectedArtistName ?? artists.first?.name
+        let tracks = artists.first(where: { $0.name == activeArtist })?.tracks ?? []
+
+        return HStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    Text("艺人 (\(artists.count))")
+                        .font(.headline)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+
+                    ForEach(artists, id: \.name) { entry in
+                        let selected = entry.name == activeArtist
+                        Button {
+                            appState.selectedArtistName = entry.name
+                        } label: {
+                            HStack {
+                                Image(systemName: "music.mic")
+                                    .font(.caption)
+                                    .foregroundStyle(selected ? .white : appState.themeManager.accentColor)
+                                Text(entry.name)
+                                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(entry.tracks.count)")
+                                    .font(.caption2)
+                                    .opacity(0.7)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(selected ? appState.themeManager.accentColor : Color.clear)
+                            )
+                            .foregroundStyle(selected ? .white : .primary)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 8)
+                    }
+                }
+            }
+            .frame(width: 220)
+            .overlay(alignment: .trailing) {
+                Rectangle().fill(appState.themeManager.subtleStroke).frame(width: 0.5)
+            }
+
+            LibraryTracksView(
+                appState: appState,
+                title: activeArtist ?? "艺人",
+                subtitle: tracks.isEmpty ? nil : "共 \(tracks.count) 首曲目",
+                tracks: tracks
+            )
+        }
+    }
+}

@@ -1,0 +1,1320 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		C63AB96597486CE0D703D468 /* sonora_ffmpeg.c in Sources */ = {isa = PBXBuildFile; fileRef = C569D1AA120FEA04283DE403 /* sonora_ffmpeg.c */; };
+		762A902507F01EEEE69527CC /* AudioQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C83A165AC92211684049B02 /* AudioQuality.swift */; };
+		50B7B30422A69C4AEF40372B /* AudioStreamInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249E4F155F371177D9A1ABC5 /* AudioStreamInfo.swift */; };
+		1F758310FDAE34B730CD9974 /* LyricDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01749981ED479448683F764 /* LyricDocument.swift */; };
+		0F51476CE5BCBEC872136801 /* Playlist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 375F583A7FA9C6C96EA687D7 /* Playlist.swift */; };
+		A887A404026CB3BF16B35DD3 /* PluginManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84D24BD54FD95571B324065D /* PluginManifest.swift */; };
+		48523182C0FB50D68EA11FE1 /* Track.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE27FDAD84F1F5FCAC481CE3 /* Track.swift */; };
+		94FF8A2492C40A897569848D /* AudioStreamResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = D26C09857E8CE73451DF63B5 /* AudioStreamResolver.swift */; };
+		0578287D208BE09D8341B862 /* MusicCatalogProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BF6D5B8E1CA5BB16E9CC8D /* MusicCatalogProvider.swift */; };
+		1CCC8CC31C39916BA89894BC /* ArtworkCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036966EDB8AB702A1E82C4B3 /* ArtworkCache.swift */; };
+		3452A1109F154C87903956DE /* Migrations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A4D24BFE59BD3DAB1F359E3 /* Migrations.swift */; };
+		3E73F00C6BB1CAFA6156F23C /* SQLiteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D64EB212822A9F9495EC1D /* SQLiteStore.swift */; };
+		5607C4C8F6506C65BECFC0DE /* AudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1613201C50FAF64661EBBB0C /* AudioEngine.swift */; };
+		E618296A06496D00E5A369F7 /* EqualizerState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C10D1E8F5FAF6F329F87FBA /* EqualizerState.swift */; };
+		073B900FEED9D04CD4E3B7BE /* FFmpegDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D95F1426DC38B8CF32FC3611 /* FFmpegDecoder.swift */; };
+		1F8AC116541A4D07F1979D1C /* RingBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63A81CC1D586E7D0A9A3F19C /* RingBuffer.swift */; };
+		ADC7F351D1F6AB7B24643D24 /* SpectrumAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E849E65B59A374897969AC3 /* SpectrumAnalyzer.swift */; };
+		48A53698CF3243F97389F2C4 /* CueSheetParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9593DBDF53110613558F8D /* CueSheetParser.swift */; };
+		6C47B994BC86BBF9B661841F /* LocalLibraryScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F63DB05189E69900B428E13 /* LocalLibraryScanner.swift */; };
+		FF78BF80C1C5768D6FF3E4AF /* MetadataExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF84B9FD5443258E2BBC3E5B /* MetadataExtractor.swift */; };
+		0EDC6F05049E602593E133A5 /* LrcParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CECDE1DFE88A37D3E31071F /* LrcParser.swift */; };
+		8169E768D1D3485FC319F4CF /* LyricsCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCD77F8A66B89FCA048DBA9B /* LyricsCoordinator.swift */; };
+		88FE8B5B63C1124A12D742FA /* JSBufferBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C9FE231813111BDDE4B8DFD /* JSBufferBridge.swift */; };
+		4630BC0E73055F8F7B2FBC4A /* JSCryptoBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 750B379E0DC3A2F7141CC90B /* JSCryptoBridge.swift */; };
+		4264ADC3524DF70F4E41195E /* JSNetworkBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E3AD9989DC4C9F84C3024C /* JSNetworkBridge.swift */; };
+		9BE60AD0479A7CA314CF3FEA /* JSRuntimeEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB3ACAE52C647CA0AD649219 /* JSRuntimeEnvironment.swift */; };
+		4F7CBBC696DCD2C5B78DB92A /* JSZlibBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C5B009F3566D694CCC332C9 /* JSZlibBridge.swift */; };
+		5956964C830374DC1E059B22 /* LXCustomSourceRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B73B69E2EB3082317867376 /* LXCustomSourceRuntime.swift */; };
+		B70450AC790DF816D5F03299 /* PluginManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A196A1C7B463207573FD3670 /* PluginManager.swift */; };
+		13A60833E5688B89A6B8749D /* SonoraJSCatalogRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291FB977CD0C2DF2F79A00B4 /* SonoraJSCatalogRuntime.swift */; };
+		EB1EBFB4FB7CD3A88AD711C2 /* SourceMetadataParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2157CCFB5C35FE07BDCE9472 /* SourceMetadataParser.swift */; };
+		FC91A69E4E1B93102C49F70D /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B543CC900078332465771D39 /* AppState.swift */; };
+		DC139D8DD7E7388F8D0A13BC /* SonoraApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6F0ED6057EC07ECC65B5351 /* SonoraApp.swift */; };
+		0E6A7F8F8315863C57A13815 /* DesktopLyricsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A288ED439CD10DD404E6085F /* DesktopLyricsPanel.swift */; };
+		11B32482F94DE73280BBA1FD /* MenuBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C7DB62122CB8B0ADE4AD771 /* MenuBarController.swift */; };
+		F0EC3B5B3F9E78B3FB47E81A /* SystemMediaBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19FF1BFFCCBD94482FFCB74 /* SystemMediaBridge.swift */; };
+		44C2ACE55230F1C60EB54FE5 /* AlbumAuraExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAC93ADADD561A4299D0D92D /* AlbumAuraExtractor.swift */; };
+		E414896604FD248DADD99605 /* ThemeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF5CC81EE4D77A31FA577902 /* ThemeManager.swift */; };
+		184D970E71F37819BDFA833E /* VisualEffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E116A04565B941A0EADE3A /* VisualEffectView.swift */; };
+		DABBCCE2F6B1F76E48AFE8DA /* AlbumGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4932DD6F537CA03756227FA7 /* AlbumGridView.swift */; };
+		9CD1995CF7A7BE8A970EFCAB /* ArtworkThumbView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6E824BB747D26A603030A6 /* ArtworkThumbView.swift */; };
+		6ADBEBF28477D604DE5B9E9B /* EqualizerPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22AED6FF0EE5A52F59E6FF46 /* EqualizerPopoverView.swift */; };
+		ED4B4F6DBA08B8D6811771B0 /* ImmersiveLyricsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF82D540203CBE92BA88F092 /* ImmersiveLyricsView.swift */; };
+		30C60225CC2D58BD3E3E7220 /* LibraryTracksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 657A8B872E095CFF286B1092 /* LibraryTracksView.swift */; };
+		B1032A40FB375FBEA5460FA9 /* MainSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6168718F8706639176D7460C /* MainSplitView.swift */; };
+		38C9B4A36308DEB4AC2B3736 /* PluginManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6352783DC5B8994F378FDA9 /* PluginManagerView.swift */; };
+		E71BDB9A2F033BD72AF10FB5 /* QualityPickerPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C84068F7D2E0294663EA0E0 /* QualityPickerPopover.swift */; };
+		B6F0A46D5F1BD6EB16816520 /* QueueDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F9194094850D88F38B74C79 /* QueueDrawerView.swift */; };
+		70520A211C0719536B1AB8FE /* SearchDiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4CBFC89FAF201F8526A6463 /* SearchDiscoverView.swift */; };
+		82948C7AF18077A2C8F7F72F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274B3B48FCAF08724C6C3166 /* SettingsView.swift */; };
+		A7B8153F9AF3AC28E75198E6 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 106B741E7D892015C1B173BA /* SidebarView.swift */; };
+		CBE02973B8B5F5F70E19D4ED /* TopPlayerToolbarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 793898431A435BBF0323E2FC /* TopPlayerToolbarView.swift */; };
+		F731F3C9BE782E7CF33D9CA5 /* SonoraAudioBridge in Frameworks */ = {isa = PBXBuildFile; fileRef = 2791513B600FD9F36878B2C9; };
+		2E606AA0122E864ABF429493 /* SonoraCore in Frameworks */ = {isa = PBXBuildFile; fileRef = 3D51E8F5580FACA394E58782; };
+		4EB1323BD39EE9B2466C0594 /* SonoraData in Frameworks */ = {isa = PBXBuildFile; fileRef = D6BAD89E1EC4C1570C7F4958; };
+		BCE946F888E711C8DA2F292A /* SonoraAudio in Frameworks */ = {isa = PBXBuildFile; fileRef = D101DBB4556B16B671B84810; };
+		523C2A69E3782BA9A7CC6F38 /* SonoraLibrary in Frameworks */ = {isa = PBXBuildFile; fileRef = 428181FFC7698999FDE7F673; };
+		A317CC184269DBFC9D155177 /* SonoraLyrics in Frameworks */ = {isa = PBXBuildFile; fileRef = D555B7F8FFFEDAC399FB3E24; };
+		9ECA274062B0E582C24EC0FD /* SonoraPlugins in Frameworks */ = {isa = PBXBuildFile; fileRef = 9F05EC235DC297FBED70E5C1; };
+		F33CBC67B32965A1107FFA46 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = F9B1E4303D6253790EF852B7 /* AppIcon.icns */; };
+		79E60B6A47E2F74C8B346152 /* SamplePlugins in Resources */ = {isa = PBXBuildFile; fileRef = BDD6CD0DF3EBED27E273B3EA /* SamplePlugins */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		20E510441B0975598D2CBD92 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73811ED71D208FF507F11BA6;
+			remoteInfo = SonoraCore;
+		};
+		A750A4A924BCA20BF3A9C93C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73811ED71D208FF507F11BA6;
+			remoteInfo = SonoraCore;
+		};
+		8C85BEDB0E2BDEDB8E4B4EC1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ED255DA7F2239D3B9C6263C2;
+			remoteInfo = SonoraAudioBridge;
+		};
+		69355DF2CFA2506D1C065D69 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73811ED71D208FF507F11BA6;
+			remoteInfo = SonoraCore;
+		};
+		6D8549B302A5BED70F503F13 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 791FDE7222E2DDAB9F93BD27;
+			remoteInfo = SonoraData;
+		};
+		B136D00C465882A287A60CF9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ED255DA7F2239D3B9C6263C2;
+			remoteInfo = SonoraAudioBridge;
+		};
+		4F5DE2F6CC217EBB2872D576 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73811ED71D208FF507F11BA6;
+			remoteInfo = SonoraCore;
+		};
+		000BFAD4298B7649B066E309 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73811ED71D208FF507F11BA6;
+			remoteInfo = SonoraCore;
+		};
+		140EEAFA831AB48112BED7E1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 791FDE7222E2DDAB9F93BD27;
+			remoteInfo = SonoraData;
+		};
+		2BB0679EBD4B0E8282C26390 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 151D0B4B461D317416658675;
+			remoteInfo = SonoraLyrics;
+		};
+		CEAE9D94E91594BE41C93778 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ED255DA7F2239D3B9C6263C2;
+			remoteInfo = SonoraAudioBridge;
+		};
+		7258393E21B027F7F4146BFD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 73811ED71D208FF507F11BA6;
+			remoteInfo = SonoraCore;
+		};
+		2CFB2B2B055545E809359977 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 791FDE7222E2DDAB9F93BD27;
+			remoteInfo = SonoraData;
+		};
+		7243E3AFCE0D872DB02736B6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 264014BDE943E40EE8828738;
+			remoteInfo = SonoraAudio;
+		};
+		1439097B369D8EC00E0100D0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 328F393ED655088764B6D4AB;
+			remoteInfo = SonoraLibrary;
+		};
+		153348F403379FB07A89A156 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 151D0B4B461D317416658675;
+			remoteInfo = SonoraLyrics;
+		};
+		C6856AE2BE272043BE50F495 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F71DF39AA5538D489FB4C7F8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 719E985CD3D2E16EE08850AB;
+			remoteInfo = SonoraPlugins;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		E17880A312A4AE0F1F118119 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = "Resources/Info.plist"; sourceTree = "<group>"; };
+		2791513B600FD9F36878B2C9 /* libSonoraAudioBridge.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSonoraAudioBridge.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		C569D1AA120FEA04283DE403 /* sonora_ffmpeg.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = sonora_ffmpeg.c; path = "Sources/SonoraAudioBridge/sonora_ffmpeg.c"; sourceTree = "<group>"; };
+		DA49BC2FADDEE0C083F42A95 /* module.modulemap */ = {isa = PBXFileReference; lastKnownFileType = text; name = module.modulemap; path = "Sources/SonoraAudioBridge/include/module.modulemap"; sourceTree = "<group>"; };
+		B0924AE7F6BAABD786F63676 /* sonora_ffmpeg.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = sonora_ffmpeg.h; path = "Sources/SonoraAudioBridge/include/sonora_ffmpeg.h"; sourceTree = "<group>"; };
+		3D51E8F5580FACA394E58782 /* libSonoraCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSonoraCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		4C83A165AC92211684049B02 /* AudioQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AudioQuality.swift; path = "Sources/SonoraCore/Models/AudioQuality.swift"; sourceTree = "<group>"; };
+		249E4F155F371177D9A1ABC5 /* AudioStreamInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AudioStreamInfo.swift; path = "Sources/SonoraCore/Models/AudioStreamInfo.swift"; sourceTree = "<group>"; };
+		C01749981ED479448683F764 /* LyricDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LyricDocument.swift; path = "Sources/SonoraCore/Models/LyricDocument.swift"; sourceTree = "<group>"; };
+		375F583A7FA9C6C96EA687D7 /* Playlist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Playlist.swift; path = "Sources/SonoraCore/Models/Playlist.swift"; sourceTree = "<group>"; };
+		84D24BD54FD95571B324065D /* PluginManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PluginManifest.swift; path = "Sources/SonoraCore/Models/PluginManifest.swift"; sourceTree = "<group>"; };
+		EE27FDAD84F1F5FCAC481CE3 /* Track.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Track.swift; path = "Sources/SonoraCore/Models/Track.swift"; sourceTree = "<group>"; };
+		D26C09857E8CE73451DF63B5 /* AudioStreamResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AudioStreamResolver.swift; path = "Sources/SonoraCore/Protocols/AudioStreamResolver.swift"; sourceTree = "<group>"; };
+		71BF6D5B8E1CA5BB16E9CC8D /* MusicCatalogProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MusicCatalogProvider.swift; path = "Sources/SonoraCore/Protocols/MusicCatalogProvider.swift"; sourceTree = "<group>"; };
+		D6BAD89E1EC4C1570C7F4958 /* libSonoraData.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSonoraData.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		036966EDB8AB702A1E82C4B3 /* ArtworkCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ArtworkCache.swift; path = "Sources/SonoraData/ArtworkCache.swift"; sourceTree = "<group>"; };
+		8A4D24BFE59BD3DAB1F359E3 /* Migrations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Migrations.swift; path = "Sources/SonoraData/Migrations.swift"; sourceTree = "<group>"; };
+		38D64EB212822A9F9495EC1D /* SQLiteStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SQLiteStore.swift; path = "Sources/SonoraData/SQLiteStore.swift"; sourceTree = "<group>"; };
+		D101DBB4556B16B671B84810 /* libSonoraAudio.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSonoraAudio.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		1613201C50FAF64661EBBB0C /* AudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AudioEngine.swift; path = "Sources/SonoraAudio/AudioEngine.swift"; sourceTree = "<group>"; };
+		0C10D1E8F5FAF6F329F87FBA /* EqualizerState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EqualizerState.swift; path = "Sources/SonoraAudio/EqualizerState.swift"; sourceTree = "<group>"; };
+		D95F1426DC38B8CF32FC3611 /* FFmpegDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FFmpegDecoder.swift; path = "Sources/SonoraAudio/FFmpegDecoder.swift"; sourceTree = "<group>"; };
+		63A81CC1D586E7D0A9A3F19C /* RingBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RingBuffer.swift; path = "Sources/SonoraAudio/RingBuffer.swift"; sourceTree = "<group>"; };
+		1E849E65B59A374897969AC3 /* SpectrumAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SpectrumAnalyzer.swift; path = "Sources/SonoraAudio/SpectrumAnalyzer.swift"; sourceTree = "<group>"; };
+		428181FFC7698999FDE7F673 /* libSonoraLibrary.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSonoraLibrary.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		6C9593DBDF53110613558F8D /* CueSheetParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CueSheetParser.swift; path = "Sources/SonoraLibrary/CueSheetParser.swift"; sourceTree = "<group>"; };
+		3F63DB05189E69900B428E13 /* LocalLibraryScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalLibraryScanner.swift; path = "Sources/SonoraLibrary/LocalLibraryScanner.swift"; sourceTree = "<group>"; };
+		FF84B9FD5443258E2BBC3E5B /* MetadataExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MetadataExtractor.swift; path = "Sources/SonoraLibrary/MetadataExtractor.swift"; sourceTree = "<group>"; };
+		D555B7F8FFFEDAC399FB3E24 /* libSonoraLyrics.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSonoraLyrics.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		8CECDE1DFE88A37D3E31071F /* LrcParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LrcParser.swift; path = "Sources/SonoraLyrics/LrcParser.swift"; sourceTree = "<group>"; };
+		FCD77F8A66B89FCA048DBA9B /* LyricsCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LyricsCoordinator.swift; path = "Sources/SonoraLyrics/LyricsCoordinator.swift"; sourceTree = "<group>"; };
+		9F05EC235DC297FBED70E5C1 /* libSonoraPlugins.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSonoraPlugins.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		3C9FE231813111BDDE4B8DFD /* JSBufferBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = JSBufferBridge.swift; path = "Sources/SonoraPlugins/JSBridge/JSBufferBridge.swift"; sourceTree = "<group>"; };
+		750B379E0DC3A2F7141CC90B /* JSCryptoBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = JSCryptoBridge.swift; path = "Sources/SonoraPlugins/JSBridge/JSCryptoBridge.swift"; sourceTree = "<group>"; };
+		B2E3AD9989DC4C9F84C3024C /* JSNetworkBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = JSNetworkBridge.swift; path = "Sources/SonoraPlugins/JSBridge/JSNetworkBridge.swift"; sourceTree = "<group>"; };
+		FB3ACAE52C647CA0AD649219 /* JSRuntimeEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = JSRuntimeEnvironment.swift; path = "Sources/SonoraPlugins/JSBridge/JSRuntimeEnvironment.swift"; sourceTree = "<group>"; };
+		2C5B009F3566D694CCC332C9 /* JSZlibBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = JSZlibBridge.swift; path = "Sources/SonoraPlugins/JSBridge/JSZlibBridge.swift"; sourceTree = "<group>"; };
+		2B73B69E2EB3082317867376 /* LXCustomSourceRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LXCustomSourceRuntime.swift; path = "Sources/SonoraPlugins/LXCustomSourceRuntime.swift"; sourceTree = "<group>"; };
+		A196A1C7B463207573FD3670 /* PluginManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PluginManager.swift; path = "Sources/SonoraPlugins/PluginManager.swift"; sourceTree = "<group>"; };
+		291FB977CD0C2DF2F79A00B4 /* SonoraJSCatalogRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SonoraJSCatalogRuntime.swift; path = "Sources/SonoraPlugins/SonoraJSCatalogRuntime.swift"; sourceTree = "<group>"; };
+		2157CCFB5C35FE07BDCE9472 /* SourceMetadataParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SourceMetadataParser.swift; path = "Sources/SonoraPlugins/SourceMetadataParser.swift"; sourceTree = "<group>"; };
+		216BF16F16C50B03324D8699 /* Sonora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sonora.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B543CC900078332465771D39 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppState.swift; path = "Sources/SonoraApp/AppState.swift"; sourceTree = "<group>"; };
+		B6F0ED6057EC07ECC65B5351 /* SonoraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SonoraApp.swift; path = "Sources/SonoraApp/SonoraApp.swift"; sourceTree = "<group>"; };
+		A288ED439CD10DD404E6085F /* DesktopLyricsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DesktopLyricsPanel.swift; path = "Sources/SonoraApp/System/DesktopLyricsPanel.swift"; sourceTree = "<group>"; };
+		4C7DB62122CB8B0ADE4AD771 /* MenuBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MenuBarController.swift; path = "Sources/SonoraApp/System/MenuBarController.swift"; sourceTree = "<group>"; };
+		F19FF1BFFCCBD94482FFCB74 /* SystemMediaBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemMediaBridge.swift; path = "Sources/SonoraApp/System/SystemMediaBridge.swift"; sourceTree = "<group>"; };
+		EAC93ADADD561A4299D0D92D /* AlbumAuraExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AlbumAuraExtractor.swift; path = "Sources/SonoraApp/Theme/AlbumAuraExtractor.swift"; sourceTree = "<group>"; };
+		BF5CC81EE4D77A31FA577902 /* ThemeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ThemeManager.swift; path = "Sources/SonoraApp/Theme/ThemeManager.swift"; sourceTree = "<group>"; };
+		52E116A04565B941A0EADE3A /* VisualEffectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VisualEffectView.swift; path = "Sources/SonoraApp/Theme/VisualEffectView.swift"; sourceTree = "<group>"; };
+		4932DD6F537CA03756227FA7 /* AlbumGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AlbumGridView.swift; path = "Sources/SonoraApp/Views/AlbumGridView.swift"; sourceTree = "<group>"; };
+		2F6E824BB747D26A603030A6 /* ArtworkThumbView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ArtworkThumbView.swift; path = "Sources/SonoraApp/Views/ArtworkThumbView.swift"; sourceTree = "<group>"; };
+		22AED6FF0EE5A52F59E6FF46 /* EqualizerPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EqualizerPopoverView.swift; path = "Sources/SonoraApp/Views/EqualizerPopoverView.swift"; sourceTree = "<group>"; };
+		AF82D540203CBE92BA88F092 /* ImmersiveLyricsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ImmersiveLyricsView.swift; path = "Sources/SonoraApp/Views/ImmersiveLyricsView.swift"; sourceTree = "<group>"; };
+		657A8B872E095CFF286B1092 /* LibraryTracksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LibraryTracksView.swift; path = "Sources/SonoraApp/Views/LibraryTracksView.swift"; sourceTree = "<group>"; };
+		6168718F8706639176D7460C /* MainSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MainSplitView.swift; path = "Sources/SonoraApp/Views/MainSplitView.swift"; sourceTree = "<group>"; };
+		D6352783DC5B8994F378FDA9 /* PluginManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PluginManagerView.swift; path = "Sources/SonoraApp/Views/PluginManagerView.swift"; sourceTree = "<group>"; };
+		9C84068F7D2E0294663EA0E0 /* QualityPickerPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = QualityPickerPopover.swift; path = "Sources/SonoraApp/Views/QualityPickerPopover.swift"; sourceTree = "<group>"; };
+		0F9194094850D88F38B74C79 /* QueueDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = QueueDrawerView.swift; path = "Sources/SonoraApp/Views/QueueDrawerView.swift"; sourceTree = "<group>"; };
+		D4CBFC89FAF201F8526A6463 /* SearchDiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SearchDiscoverView.swift; path = "Sources/SonoraApp/Views/SearchDiscoverView.swift"; sourceTree = "<group>"; };
+		274B3B48FCAF08724C6C3166 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = "Sources/SonoraApp/Views/SettingsView.swift"; sourceTree = "<group>"; };
+		106B741E7D892015C1B173BA /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SidebarView.swift; path = "Sources/SonoraApp/Views/SidebarView.swift"; sourceTree = "<group>"; };
+		793898431A435BBF0323E2FC /* TopPlayerToolbarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TopPlayerToolbarView.swift; path = "Sources/SonoraApp/Views/TopPlayerToolbarView.swift"; sourceTree = "<group>"; };
+		F9B1E4303D6253790EF852B7 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = AppIcon.icns; path = "Resources/AppIcon.icns"; sourceTree = "<group>"; };
+		BDD6CD0DF3EBED27E273B3EA /* SamplePlugins */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SamplePlugins; path = "Resources/SamplePlugins"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4FEA3516888D00F978EF60A0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD9BD41119974EE69F341374 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DE2C4DFA4B9E63DED67A9822 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		211BED8FA68BC57288FA4CD4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BCAA989398E2F07F456F112B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E36796916652C1E1B0B4ADA7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6CA9FBB095D0C0F8100E783E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2AAF4AB82504B3CA43B9B120 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F731F3C9BE782E7CF33D9CA5,
+				2E606AA0122E864ABF429493,
+				4EB1323BD39EE9B2466C0594,
+				BCE946F888E711C8DA2F292A,
+				523C2A69E3782BA9A7CC6F38,
+				A317CC184269DBFC9D155177,
+				9ECA274062B0E582C24EC0FD,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		518DA81DB9B99529C0C0AEBE = {
+			isa = PBXGroup;
+			children = (
+				420CFB359C2A33DC60BFB328,
+				887A6F90336FF23D95C3914B,
+				2F3A6B1E78F896718625FF06,
+			);
+			sourceTree = "<group>";
+		};
+		420CFB359C2A33DC60BFB328 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				028CE1E3281FD64C5BDA1A56,
+				1379443900438791C353285A,
+				9C7838849336DDF8F942894F,
+				EC409777ECEDF4795C37ABD6,
+				72B79C2596693FE7414FF224,
+				BB48CFD3714E5D625EECF963,
+				14623B531A9921991268476E,
+				88D7DC34EF123A4C18BB7710,
+			);
+			name = Sources;
+			sourceTree = "<group>";
+		};
+		887A6F90336FF23D95C3914B /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				E17880A312A4AE0F1F118119,
+				F9B1E4303D6253790EF852B7,
+				BDD6CD0DF3EBED27E273B3EA,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		2F3A6B1E78F896718625FF06 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				2791513B600FD9F36878B2C9,
+				3D51E8F5580FACA394E58782,
+				D6BAD89E1EC4C1570C7F4958,
+				D101DBB4556B16B671B84810,
+				428181FFC7698999FDE7F673,
+				D555B7F8FFFEDAC399FB3E24,
+				9F05EC235DC297FBED70E5C1,
+				216BF16F16C50B03324D8699,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		028CE1E3281FD64C5BDA1A56 /* SonoraAudioBridge */ = {
+			isa = PBXGroup;
+			children = (
+				C569D1AA120FEA04283DE403,
+				C6C65D085316173CF385B85B,
+			);
+			name = SonoraAudioBridge;
+			sourceTree = "<group>";
+		};
+		C6C65D085316173CF385B85B /* include */ = {
+			isa = PBXGroup;
+			children = (
+				DA49BC2FADDEE0C083F42A95,
+				B0924AE7F6BAABD786F63676,
+			);
+			name = include;
+			sourceTree = "<group>";
+		};
+		1379443900438791C353285A /* SonoraCore */ = {
+			isa = PBXGroup;
+			children = (
+				989854333BB177FD34203D3F,
+				1406B82425337BECA35F3038,
+			);
+			name = SonoraCore;
+			sourceTree = "<group>";
+		};
+		989854333BB177FD34203D3F /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				4C83A165AC92211684049B02,
+				249E4F155F371177D9A1ABC5,
+				C01749981ED479448683F764,
+				375F583A7FA9C6C96EA687D7,
+				84D24BD54FD95571B324065D,
+				EE27FDAD84F1F5FCAC481CE3,
+			);
+			name = Models;
+			sourceTree = "<group>";
+		};
+		1406B82425337BECA35F3038 /* Protocols */ = {
+			isa = PBXGroup;
+			children = (
+				D26C09857E8CE73451DF63B5,
+				71BF6D5B8E1CA5BB16E9CC8D,
+			);
+			name = Protocols;
+			sourceTree = "<group>";
+		};
+		9C7838849336DDF8F942894F /* SonoraData */ = {
+			isa = PBXGroup;
+			children = (
+				036966EDB8AB702A1E82C4B3,
+				8A4D24BFE59BD3DAB1F359E3,
+				38D64EB212822A9F9495EC1D,
+			);
+			name = SonoraData;
+			sourceTree = "<group>";
+		};
+		EC409777ECEDF4795C37ABD6 /* SonoraAudio */ = {
+			isa = PBXGroup;
+			children = (
+				1613201C50FAF64661EBBB0C,
+				0C10D1E8F5FAF6F329F87FBA,
+				D95F1426DC38B8CF32FC3611,
+				63A81CC1D586E7D0A9A3F19C,
+				1E849E65B59A374897969AC3,
+			);
+			name = SonoraAudio;
+			sourceTree = "<group>";
+		};
+		72B79C2596693FE7414FF224 /* SonoraLibrary */ = {
+			isa = PBXGroup;
+			children = (
+				6C9593DBDF53110613558F8D,
+				3F63DB05189E69900B428E13,
+				FF84B9FD5443258E2BBC3E5B,
+			);
+			name = SonoraLibrary;
+			sourceTree = "<group>";
+		};
+		BB48CFD3714E5D625EECF963 /* SonoraLyrics */ = {
+			isa = PBXGroup;
+			children = (
+				8CECDE1DFE88A37D3E31071F,
+				FCD77F8A66B89FCA048DBA9B,
+			);
+			name = SonoraLyrics;
+			sourceTree = "<group>";
+		};
+		14623B531A9921991268476E /* SonoraPlugins */ = {
+			isa = PBXGroup;
+			children = (
+				45D7D4C09A97837F1DC7E83C,
+				2B73B69E2EB3082317867376,
+				A196A1C7B463207573FD3670,
+				291FB977CD0C2DF2F79A00B4,
+				2157CCFB5C35FE07BDCE9472,
+			);
+			name = SonoraPlugins;
+			sourceTree = "<group>";
+		};
+		45D7D4C09A97837F1DC7E83C /* JSBridge */ = {
+			isa = PBXGroup;
+			children = (
+				3C9FE231813111BDDE4B8DFD,
+				750B379E0DC3A2F7141CC90B,
+				B2E3AD9989DC4C9F84C3024C,
+				FB3ACAE52C647CA0AD649219,
+				2C5B009F3566D694CCC332C9,
+			);
+			name = JSBridge;
+			sourceTree = "<group>";
+		};
+		88D7DC34EF123A4C18BB7710 /* SonoraApp */ = {
+			isa = PBXGroup;
+			children = (
+				B543CC900078332465771D39,
+				B6F0ED6057EC07ECC65B5351,
+				31D70ABD58004D536A5AE307,
+				196B0BE3E07229AF39F6BD9A,
+				C83E2E89D2793F8E3EEDCE5E,
+			);
+			name = SonoraApp;
+			sourceTree = "<group>";
+		};
+		31D70ABD58004D536A5AE307 /* System */ = {
+			isa = PBXGroup;
+			children = (
+				A288ED439CD10DD404E6085F,
+				4C7DB62122CB8B0ADE4AD771,
+				F19FF1BFFCCBD94482FFCB74,
+			);
+			name = System;
+			sourceTree = "<group>";
+		};
+		196B0BE3E07229AF39F6BD9A /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				EAC93ADADD561A4299D0D92D,
+				BF5CC81EE4D77A31FA577902,
+				52E116A04565B941A0EADE3A,
+			);
+			name = Theme;
+			sourceTree = "<group>";
+		};
+		C83E2E89D2793F8E3EEDCE5E /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				4932DD6F537CA03756227FA7,
+				2F6E824BB747D26A603030A6,
+				22AED6FF0EE5A52F59E6FF46,
+				AF82D540203CBE92BA88F092,
+				657A8B872E095CFF286B1092,
+				6168718F8706639176D7460C,
+				D6352783DC5B8994F378FDA9,
+				9C84068F7D2E0294663EA0E0,
+				0F9194094850D88F38B74C79,
+				D4CBFC89FAF201F8526A6463,
+				274B3B48FCAF08724C6C3166,
+				106B741E7D892015C1B173BA,
+				793898431A435BBF0323E2FC,
+			);
+			name = Views;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		ED255DA7F2239D3B9C6263C2 /* SonoraAudioBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FD86CD427A4A13885CC2EAF2;
+			buildPhases = (
+				414E4F7075EF6063D4A9B680,
+				4FEA3516888D00F978EF60A0,
+			);
+			buildRules = (
+			);
+			dependencies = (
+
+			);
+			name = SonoraAudioBridge;
+			productName = SonoraAudioBridge;
+			productReference = 2791513B600FD9F36878B2C9 /* libSonoraAudioBridge.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		73811ED71D208FF507F11BA6 /* SonoraCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C9942236037B1A8BBEC590A8;
+			buildPhases = (
+				F042BFEDD37AB00A73826060,
+				AD9BD41119974EE69F341374,
+			);
+			buildRules = (
+			);
+			dependencies = (
+
+			);
+			name = SonoraCore;
+			productName = SonoraCore;
+			productReference = 3D51E8F5580FACA394E58782 /* libSonoraCore.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		791FDE7222E2DDAB9F93BD27 /* SonoraData */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE26C179D66194CF3F422C09;
+			buildPhases = (
+				A1F4AFE92E02D05B8E68A205,
+				DE2C4DFA4B9E63DED67A9822,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2D17106E29BA6BCE369EFF23,
+			);
+			name = SonoraData;
+			productName = SonoraData;
+			productReference = D6BAD89E1EC4C1570C7F4958 /* libSonoraData.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		264014BDE943E40EE8828738 /* SonoraAudio */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 59E14614B43D610E8519A08E;
+			buildPhases = (
+				5A5FE64CED16E7B73819F265,
+				211BED8FA68BC57288FA4CD4,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F273F39B8DB6DAD34DD397D2,
+				4DCDE27F73F4B53DE3ACF6B4,
+			);
+			name = SonoraAudio;
+			productName = SonoraAudio;
+			productReference = D101DBB4556B16B671B84810 /* libSonoraAudio.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		328F393ED655088764B6D4AB /* SonoraLibrary */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E988A0AFC02C1561333BBE1A;
+			buildPhases = (
+				D4EB42BFCF97664C1395E86E,
+				BCAA989398E2F07F456F112B,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				55393B4D5E727C76B8F21B99,
+				176CDB33ED86631D0FE65557,
+				D0F9BA5675CC3CCFE458FD1D,
+			);
+			name = SonoraLibrary;
+			productName = SonoraLibrary;
+			productReference = 428181FFC7698999FDE7F673 /* libSonoraLibrary.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		151D0B4B461D317416658675 /* SonoraLyrics */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DCD0C3388BAFE49CE73CED21;
+			buildPhases = (
+				CD0AC9B5898355D369C55810,
+				E36796916652C1E1B0B4ADA7,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5FDB9C6A387582D4F8507C3C,
+			);
+			name = SonoraLyrics;
+			productName = SonoraLyrics;
+			productReference = D555B7F8FFFEDAC399FB3E24 /* libSonoraLyrics.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		719E985CD3D2E16EE08850AB /* SonoraPlugins */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9884FD6DA2D07CBE149F1F7E;
+			buildPhases = (
+				519E5B80D98EE048C37F7024,
+				6CA9FBB095D0C0F8100E783E,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A8F0440E002092417E00AC5B,
+				D741EF820D96BB1FDC4EBCCA,
+				4332E2CFE67FFBDDFD399854,
+			);
+			name = SonoraPlugins;
+			productName = SonoraPlugins;
+			productReference = 9F05EC235DC297FBED70E5C1 /* libSonoraPlugins.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		3A8567BE9C7091EECCD9EFCE /* Sonora */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2AF4A8C88252F3B3A067F9D6;
+			buildPhases = (
+				F4DDC8020764FE4FF80C4CB4,
+				2AAF4AB82504B3CA43B9B120,
+				91F2E996D4F2FFEB8EC9575B,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				77AE17FC3A639ED406A62E2E,
+				2235135C02EB7696113FEED2,
+				44F2D374713CDFAD3EE87B3E,
+				6437A826FF8BFEE07C06EC11,
+				C1613894791B80A19C7E2E54,
+				E0CC2327E3E5E3359C314099,
+				F7870D20F39B9117EF16AF83,
+			);
+			name = Sonora;
+			productName = Sonora;
+			productReference = 216BF16F16C50B03324D8699 /* Sonora.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F71DF39AA5538D489FB4C7F8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 7EF2517A8FE63F4681EC5EEA;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				zh_CN,
+				Base,
+			);
+			mainGroup = 518DA81DB9B99529C0C0AEBE;
+			productRefGroup = 2F3A6B1E78F896718625FF06 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				ED255DA7F2239D3B9C6263C2 /* SonoraAudioBridge */,
+				73811ED71D208FF507F11BA6 /* SonoraCore */,
+				791FDE7222E2DDAB9F93BD27 /* SonoraData */,
+				264014BDE943E40EE8828738 /* SonoraAudio */,
+				328F393ED655088764B6D4AB /* SonoraLibrary */,
+				151D0B4B461D317416658675 /* SonoraLyrics */,
+				719E985CD3D2E16EE08850AB /* SonoraPlugins */,
+				3A8567BE9C7091EECCD9EFCE /* Sonora */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		91F2E996D4F2FFEB8EC9575B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F33CBC67B32965A1107FFA46,
+				79E60B6A47E2F74C8B346152,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		414E4F7075EF6063D4A9B680 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C63AB96597486CE0D703D468,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F042BFEDD37AB00A73826060 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				762A902507F01EEEE69527CC,
+				50B7B30422A69C4AEF40372B,
+				1F758310FDAE34B730CD9974,
+				0F51476CE5BCBEC872136801,
+				A887A404026CB3BF16B35DD3,
+				48523182C0FB50D68EA11FE1,
+				94FF8A2492C40A897569848D,
+				0578287D208BE09D8341B862,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1F4AFE92E02D05B8E68A205 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1CCC8CC31C39916BA89894BC,
+				3452A1109F154C87903956DE,
+				3E73F00C6BB1CAFA6156F23C,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A5FE64CED16E7B73819F265 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5607C4C8F6506C65BECFC0DE,
+				E618296A06496D00E5A369F7,
+				073B900FEED9D04CD4E3B7BE,
+				1F8AC116541A4D07F1979D1C,
+				ADC7F351D1F6AB7B24643D24,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D4EB42BFCF97664C1395E86E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				48A53698CF3243F97389F2C4,
+				6C47B994BC86BBF9B661841F,
+				FF78BF80C1C5768D6FF3E4AF,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CD0AC9B5898355D369C55810 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0EDC6F05049E602593E133A5,
+				8169E768D1D3485FC319F4CF,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		519E5B80D98EE048C37F7024 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				88FE8B5B63C1124A12D742FA,
+				4630BC0E73055F8F7B2FBC4A,
+				4264ADC3524DF70F4E41195E,
+				9BE60AD0479A7CA314CF3FEA,
+				4F7CBBC696DCD2C5B78DB92A,
+				5956964C830374DC1E059B22,
+				B70450AC790DF816D5F03299,
+				13A60833E5688B89A6B8749D,
+				EB1EBFB4FB7CD3A88AD711C2,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F4DDC8020764FE4FF80C4CB4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FC91A69E4E1B93102C49F70D,
+				DC139D8DD7E7388F8D0A13BC,
+				0E6A7F8F8315863C57A13815,
+				11B32482F94DE73280BBA1FD,
+				F0EC3B5B3F9E78B3FB47E81A,
+				44C2ACE55230F1C60EB54FE5,
+				E414896604FD248DADD99605,
+				184D970E71F37819BDFA833E,
+				DABBCCE2F6B1F76E48AFE8DA,
+				9CD1995CF7A7BE8A970EFCAB,
+				6ADBEBF28477D604DE5B9E9B,
+				ED4B4F6DBA08B8D6811771B0,
+				30C60225CC2D58BD3E3E7220,
+				B1032A40FB375FBEA5460FA9,
+				38C9B4A36308DEB4AC2B3736,
+				E71BDB9A2F033BD72AF10FB5,
+				B6F0A46D5F1BD6EB16816520,
+				70520A211C0719536B1AB8FE,
+				82948C7AF18077A2C8F7F72F,
+				A7B8153F9AF3AC28E75198E6,
+				CBE02973B8B5F5F70E19D4ED,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		2D17106E29BA6BCE369EFF23 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 73811ED71D208FF507F11BA6 /* SonoraCore */;
+			targetProxy = 20E510441B0975598D2CBD92 /* PBXContainerItemProxy */;
+		};
+		F273F39B8DB6DAD34DD397D2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 73811ED71D208FF507F11BA6 /* SonoraCore */;
+			targetProxy = A750A4A924BCA20BF3A9C93C /* PBXContainerItemProxy */;
+		};
+		4DCDE27F73F4B53DE3ACF6B4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ED255DA7F2239D3B9C6263C2 /* SonoraAudioBridge */;
+			targetProxy = 8C85BEDB0E2BDEDB8E4B4EC1 /* PBXContainerItemProxy */;
+		};
+		55393B4D5E727C76B8F21B99 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 73811ED71D208FF507F11BA6 /* SonoraCore */;
+			targetProxy = 69355DF2CFA2506D1C065D69 /* PBXContainerItemProxy */;
+		};
+		176CDB33ED86631D0FE65557 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 791FDE7222E2DDAB9F93BD27 /* SonoraData */;
+			targetProxy = 6D8549B302A5BED70F503F13 /* PBXContainerItemProxy */;
+		};
+		D0F9BA5675CC3CCFE458FD1D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ED255DA7F2239D3B9C6263C2 /* SonoraAudioBridge */;
+			targetProxy = B136D00C465882A287A60CF9 /* PBXContainerItemProxy */;
+		};
+		5FDB9C6A387582D4F8507C3C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 73811ED71D208FF507F11BA6 /* SonoraCore */;
+			targetProxy = 4F5DE2F6CC217EBB2872D576 /* PBXContainerItemProxy */;
+		};
+		A8F0440E002092417E00AC5B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 73811ED71D208FF507F11BA6 /* SonoraCore */;
+			targetProxy = 000BFAD4298B7649B066E309 /* PBXContainerItemProxy */;
+		};
+		D741EF820D96BB1FDC4EBCCA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 791FDE7222E2DDAB9F93BD27 /* SonoraData */;
+			targetProxy = 140EEAFA831AB48112BED7E1 /* PBXContainerItemProxy */;
+		};
+		4332E2CFE67FFBDDFD399854 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 151D0B4B461D317416658675 /* SonoraLyrics */;
+			targetProxy = 2BB0679EBD4B0E8282C26390 /* PBXContainerItemProxy */;
+		};
+		77AE17FC3A639ED406A62E2E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ED255DA7F2239D3B9C6263C2 /* SonoraAudioBridge */;
+			targetProxy = CEAE9D94E91594BE41C93778 /* PBXContainerItemProxy */;
+		};
+		2235135C02EB7696113FEED2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 73811ED71D208FF507F11BA6 /* SonoraCore */;
+			targetProxy = 7258393E21B027F7F4146BFD /* PBXContainerItemProxy */;
+		};
+		44F2D374713CDFAD3EE87B3E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 791FDE7222E2DDAB9F93BD27 /* SonoraData */;
+			targetProxy = 2CFB2B2B055545E809359977 /* PBXContainerItemProxy */;
+		};
+		6437A826FF8BFEE07C06EC11 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 264014BDE943E40EE8828738 /* SonoraAudio */;
+			targetProxy = 7243E3AFCE0D872DB02736B6 /* PBXContainerItemProxy */;
+		};
+		C1613894791B80A19C7E2E54 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 328F393ED655088764B6D4AB /* SonoraLibrary */;
+			targetProxy = 1439097B369D8EC00E0100D0 /* PBXContainerItemProxy */;
+		};
+		E0CC2327E3E5E3359C314099 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 151D0B4B461D317416658675 /* SonoraLyrics */;
+			targetProxy = 153348F403379FB07A89A156 /* PBXContainerItemProxy */;
+		};
+		F7870D20F39B9117EF16AF83 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 719E985CD3D2E16EE08850AB /* SonoraPlugins */;
+			targetProxy = C6856AE2BE272043BE50F495 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		DFE32A8DBDBC5E43B367C244 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_C_LANGUAGE_STANDARD = gnu11;
+				DEFINES_MODULE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"/opt/homebrew/opt/ffmpeg/include",
+					"$(SRCROOT)/Sources/SonoraAudioBridge/include",
+				);
+				MODULEMAP_FILE = "Sources/SonoraAudioBridge/include/module.modulemap";
+				PRODUCT_NAME = SonoraAudioBridge;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		47A8C768C5816837CC36F814 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_C_LANGUAGE_STANDARD = gnu11;
+				DEFINES_MODULE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"/opt/homebrew/opt/ffmpeg/include",
+					"$(SRCROOT)/Sources/SonoraAudioBridge/include",
+				);
+				MODULEMAP_FILE = "Sources/SonoraAudioBridge/include/module.modulemap";
+				PRODUCT_NAME = SonoraAudioBridge;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		653AC7C1D58E181B9BDA8BF9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraCore;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		0472D064B057F8DCFA3EA480 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraCore;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		FA80FA211F67FE1BCC346C87 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraData;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		1B105E3BFE0F4F8D7368E1DF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraData;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		F8989C0B2A5783EC378DB920 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraAudio;
+				SKIP_INSTALL = YES;
+				SWIFT_INCLUDE_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Sources/SonoraAudioBridge/include",
+				);
+			};
+			name = Debug;
+		};
+		CF1903ACE7950850F6DC6E4B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraAudio;
+				SKIP_INSTALL = YES;
+				SWIFT_INCLUDE_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Sources/SonoraAudioBridge/include",
+				);
+			};
+			name = Release;
+		};
+		DE6824A8533C6BD3148EDAB9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraLibrary;
+				SKIP_INSTALL = YES;
+				SWIFT_INCLUDE_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Sources/SonoraAudioBridge/include",
+				);
+			};
+			name = Debug;
+		};
+		53AF68728FFA2778AD2B2625 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraLibrary;
+				SKIP_INSTALL = YES;
+				SWIFT_INCLUDE_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Sources/SonoraAudioBridge/include",
+				);
+			};
+			name = Release;
+		};
+		6574DAEBABF96938739227EC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraLyrics;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		ECC6ACBB52B77EFB669DB7A5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraLyrics;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		20A08CBCDDAFB893CCE0DDD3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraPlugins;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		E82F866FEB04B375AD072F30 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = SonoraPlugins;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		F9C23A34227ADF832C41D560 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				EXECUTABLE_NAME = Sonora;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"/opt/homebrew/opt/ffmpeg/include",
+					"$(SRCROOT)/Sources/SonoraAudioBridge/include",
+				);
+				INFOPLIST_FILE = "Resources/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"/opt/homebrew/opt/ffmpeg/lib",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"/opt/homebrew/opt/ffmpeg/lib",
+				);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lavformat",
+					"-lavcodec",
+					"-lswresample",
+					"-lavutil",
+					"-lsqlite3",
+					"-lz",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sonora.player;
+				PRODUCT_NAME = Sonora;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		5AA3E86E52A819C546A28F5C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				EXECUTABLE_NAME = Sonora;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"/opt/homebrew/opt/ffmpeg/include",
+					"$(SRCROOT)/Sources/SonoraAudioBridge/include",
+				);
+				INFOPLIST_FILE = "Resources/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"/opt/homebrew/opt/ffmpeg/lib",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"/opt/homebrew/opt/ffmpeg/lib",
+				);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lavformat",
+					"-lavcodec",
+					"-lswresample",
+					"-lavutil",
+					"-lsqlite3",
+					"-lz",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sonora.player;
+				PRODUCT_NAME = Sonora;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+		969595A508627F35A110362C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = (
+					DEBUG,
+					"$(inherited)",
+				);
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		4C95F91A6D5CD87BB5DB8FDD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		FD86CD427A4A13885CC2EAF2 /* Build configuration list for PBXNativeTarget "SonoraAudioBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DFE32A8DBDBC5E43B367C244 /* Debug */,
+				47A8C768C5816837CC36F814 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C9942236037B1A8BBEC590A8 /* Build configuration list for PBXNativeTarget "SonoraCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				653AC7C1D58E181B9BDA8BF9 /* Debug */,
+				0472D064B057F8DCFA3EA480 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DE26C179D66194CF3F422C09 /* Build configuration list for PBXNativeTarget "SonoraData" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA80FA211F67FE1BCC346C87 /* Debug */,
+				1B105E3BFE0F4F8D7368E1DF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		59E14614B43D610E8519A08E /* Build configuration list for PBXNativeTarget "SonoraAudio" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F8989C0B2A5783EC378DB920 /* Debug */,
+				CF1903ACE7950850F6DC6E4B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E988A0AFC02C1561333BBE1A /* Build configuration list for PBXNativeTarget "SonoraLibrary" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE6824A8533C6BD3148EDAB9 /* Debug */,
+				53AF68728FFA2778AD2B2625 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DCD0C3388BAFE49CE73CED21 /* Build configuration list for PBXNativeTarget "SonoraLyrics" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6574DAEBABF96938739227EC /* Debug */,
+				ECC6ACBB52B77EFB669DB7A5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9884FD6DA2D07CBE149F1F7E /* Build configuration list for PBXNativeTarget "SonoraPlugins" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				20A08CBCDDAFB893CCE0DDD3 /* Debug */,
+				E82F866FEB04B375AD072F30 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2AF4A8C88252F3B3A067F9D6 /* Build configuration list for PBXNativeTarget "Sonora" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F9C23A34227ADF832C41D560 /* Debug */,
+				5AA3E86E52A819C546A28F5C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7EF2517A8FE63F4681EC5EEA /* Build configuration list for PBXProject "Sonora" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				969595A508627F35A110362C /* Debug */,
+				4C95F91A6D5CD87BB5DB8FDD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = F71DF39AA5538D489FB4C7F8 /* Project object */;
+}

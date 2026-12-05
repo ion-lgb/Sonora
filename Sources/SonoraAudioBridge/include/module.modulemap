@@ -1,0 +1,4 @@
+module SonoraAudioBridge {
+    header "sonora_ffmpeg.h"
+    export *
+}
