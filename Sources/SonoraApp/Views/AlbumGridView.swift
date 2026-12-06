@@ -79,43 +79,46 @@ private struct AlbumCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .bottomLeading) {
-                ArtworkThumbView(
-                    artworkPath: album.artworkPath,
-                    artworkURL: album.artworkURL,
-                    size: 180,
-                    cornerRadius: 10
-                )
-                .frame(maxWidth: .infinity)
+            Color.clear
                 .aspectRatio(1, contentMode: .fit)
-                .shadow(color: .black.opacity(isHovered ? 0.25 : 0.14), radius: isHovered ? 12 : 6, y: 4)
-
-                if isHovered {
-                    Button {
-                        if let first = album.tracks.first {
-                            appState.play(track: first, in: album.tracks)
-                        }
-                    } label: {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(appState.themeManager.accentColor.opacity(0.92)))
-                            .shadow(radius: 6)
+                .overlay {
+                    GeometryReader { geo in
+                        ArtworkThumbView(
+                            artworkPath: album.artworkPath,
+                            artworkURL: album.artworkURL,
+                            size: geo.size.width,
+                            cornerRadius: 10
+                        )
                     }
-                    .buttonStyle(.plain)
-                    .padding(10)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
-            }
-            .onHover { hovering in
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    isHovered = hovering
+                .shadow(color: .black.opacity(isHovered ? 0.25 : 0.14), radius: isHovered ? 12 : 6, y: 4)
+                .overlay(alignment: .bottomLeading) {
+                    if isHovered {
+                        Button {
+                            if let first = album.tracks.first {
+                                appState.play(track: first, in: album.tracks)
+                            }
+                        } label: {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(Circle().fill(appState.themeManager.accentColor.opacity(0.92)))
+                                .shadow(radius: 6)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(10)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
                 }
-            }
-            .onTapGesture {
-                appState.selectedAlbum = album
-            }
+                .onHover { hovering in
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isHovered = hovering
+                    }
+                }
+                .onTapGesture {
+                    appState.selectedAlbum = album
+                }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(album.album)
@@ -133,7 +136,9 @@ private struct AlbumCardView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 

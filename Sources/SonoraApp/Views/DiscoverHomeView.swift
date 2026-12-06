@@ -397,6 +397,7 @@ struct DiscoverHomeView: View {
                 .fill(Color.primary.opacity(0.04))
                 .frame(width: 90, height: 11)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func compactSourceTitle(_ raw: String) -> String {
@@ -420,66 +421,55 @@ private struct RemotePlaylistCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                GeometryReader { geo in
-                    ArtworkThumbView(
-                        artworkPath: nil,
-                        artworkURL: playlist.coverURL,
-                        size: geo.size.width,
-                        cornerRadius: 12
-                    )
-                }
+            Color.clear
                 .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geo in
+                        ArtworkThumbView(
+                            artworkPath: nil,
+                            artworkURL: playlist.coverURL,
+                            size: geo.size.width,
+                            cornerRadius: 12
+                        )
+                    }
+                }
                 .shadow(color: .black.opacity(isHovered ? 0.24 : 0.12), radius: isHovered ? 16 : 8, y: isHovered ? 8 : 4)
-
-                // Top-right play count badge
-                if !playlist.playCountText.isEmpty {
-                    VStack {
-                        HStack {
-                            Spacer()
-                            HStack(spacing: 3) {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 8.5, weight: .bold))
-                                Text(playlist.playCountText)
-                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(
-                                Capsule()
-                                    .fill(Color.black.opacity(0.48))
-                            )
-                            .padding(8)
+                .overlay(alignment: .topTrailing) {
+                    if !playlist.playCountText.isEmpty {
+                        HStack(spacing: 3) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(playlist.playCountText)
+                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                         }
-                        Spacer()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(Color.black.opacity(0.48))
+                        )
+                        .padding(8)
                     }
                 }
-
-                // Bottom-right quick Play button on hover
-                if isHovered {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            Button(action: onPlay) {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 36, height: 36)
-                                    .background(Circle().fill(accent.opacity(0.92)))
-                                    .shadow(color: .black.opacity(0.32), radius: 8, y: 3)
-                            }
-                            .buttonStyle(.plain)
-                            .help("立即播放该歌单")
-                            .padding(10)
+                .overlay(alignment: .bottomTrailing) {
+                    if isHovered {
+                        Button(action: onPlay) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 36, height: 36)
+                                .background(Circle().fill(accent.opacity(0.92)))
+                                .shadow(color: .black.opacity(0.32), radius: 8, y: 3)
                         }
+                        .buttonStyle(.plain)
+                        .help("立即播放该歌单")
+                        .padding(10)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
                     }
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
                 }
-            }
-            .scaleEffect(isHovered ? 1.02 : 1.0)
-            .animation(.spring(response: 0.26, dampingFraction: 0.8), value: isHovered)
+                .scaleEffect(isHovered ? 1.02 : 1.0)
+                .animation(.spring(response: 0.26, dampingFraction: 0.8), value: isHovered)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(playlist.title)
@@ -487,6 +477,7 @@ private struct RemotePlaylistCard: View {
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if !playlist.creator.isEmpty {
                     Text(playlist.creator)
@@ -497,6 +488,7 @@ private struct RemotePlaylistCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .onHover { hovering in
