@@ -143,7 +143,6 @@ struct ImmersiveLyricsView: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .preferredColorScheme(.dark)
         .ignoresSafeArea()
         .popover(isPresented: $showEQPopover) {
             EqualizerPopoverView(appState: appState)

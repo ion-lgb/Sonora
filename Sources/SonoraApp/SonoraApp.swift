@@ -31,9 +31,13 @@ struct SonoraApp: App {
 
     var body: some Scene {
         WindowGroup("Sonora") {
+            let effectiveScheme: ColorScheme? = appState.showImmersiveLyrics
+                ? .dark
+                : appState.themeManager.preferredColorScheme
+
             MainSplitView(appState: appState)
                 .frame(minWidth: 1020, minHeight: 680)
-                .preferredColorScheme(appState.showImmersiveLyrics ? .dark : appState.themeManager.preferredColorScheme)
+                .background(WindowAppearanceSync(colorScheme: effectiveScheme))
                 .tint(appState.themeManager.accentColor)
                 .task {
                     await appState.bootstrapIfNeeded()
@@ -92,6 +96,50 @@ struct SonoraApp: App {
                     appState.showDesktopLyrics.toggle()
                 }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
+            }
+        }
+    }
+}
+
+/// Explicitly synchronizes the host `NSWindow.appearance` because macOS SwiftUI's
+/// `.preferredColorScheme(nil)` does not clear a previously applied `.dark`/`.light` window appearance.
+private struct WindowAppearanceSync: NSViewRepresentable {
+    let colorScheme: ColorScheme?
+
+    func makeNSView(context: Context) -> AppearanceHostView {
+        let view = AppearanceHostView()
+        view.desiredColorScheme = colorScheme
+        return view
+    }
+
+    func updateNSView(_ nsView: AppearanceHostView, context: Context) {
+        nsView.desiredColorScheme = colorScheme
+        nsView.applyAppearance()
+    }
+
+    final class AppearanceHostView: NSView {
+        var desiredColorScheme: ColorScheme?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            applyAppearance()
+        }
+
+        func applyAppearance() {
+            guard let window else { return }
+            let targetAppearance: NSAppearance?
+            switch desiredColorScheme {
+            case .dark:
+                targetAppearance = NSAppearance(named: .darkAqua)
+            case .light:
+                targetAppearance = NSAppearance(named: .aqua)
+            case nil:
+                targetAppearance = nil
+            @unknown default:
+                targetAppearance = nil
+            }
+            if window.appearance?.name != targetAppearance?.name {
+                window.appearance = targetAppearance
             }
         }
     }
