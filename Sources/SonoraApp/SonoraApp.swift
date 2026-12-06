@@ -54,6 +54,13 @@ struct SonoraApp: App {
                     appState.promptAndInstallPlugin()
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button("搜索音乐...") {
+                    appState.requestSearchFocus()
+                }
+                .keyboardShortcut("f", modifiers: .command)
             }
 
             CommandMenu("播放控制") {

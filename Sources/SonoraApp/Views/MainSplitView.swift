@@ -7,10 +7,9 @@ struct MainSplitView: View {
     var body: some View {
         ZStack {
             HStack(spacing: 0) {
-                // Full-height Apple Music macOS Vibrant Sidebar (leaves room at top for window traffic lights)
+                // Full-height Apple Music macOS Vibrant Sidebar (vibrancy extends cleanly behind traffic lights)
                 SidebarView(appState: appState)
-                    .padding(.top, 28)
-                    .frame(width: 235)
+                    .frame(width: 236)
                     .overlay(alignment: .trailing) {
                         Rectangle()
                             .fill(appState.themeManager.subtleStroke)

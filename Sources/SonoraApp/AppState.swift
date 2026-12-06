@@ -58,6 +58,13 @@ public final class AppState {
     public var showQueueDrawer: Bool = false
     public var showEqualizerPopover: Bool = false
     public var showQualityPopover: Bool = false
+    public var searchFocusNonce: Int = 0
+
+    public func requestSearchFocus() {
+        selectedDestination = .search
+        showImmersiveLyrics = false
+        searchFocusNonce &+= 1
+    }
 
     // Library data
     public var allTracks: [Track] = []

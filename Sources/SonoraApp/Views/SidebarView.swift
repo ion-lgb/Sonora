@@ -3,19 +3,26 @@ import SwiftUI
 
 struct SidebarView: View {
     @Bindable var appState: AppState
+    @FocusState private var isSearchFocused: Bool
     @State private var showNewPlaylistAlert = false
     @State private var newPlaylistName = ""
 
     var body: some View {
         VStack(spacing: 0) {
-            // Apple Music-style embedded rounded search field at top of sidebar
-            HStack(spacing: 6) {
+            // Top inset reserves space for macOS traffic lights while keeping sidebar vibrancy full-bleed
+            Color.clear
+                .frame(height: 36)
+
+            // Single unified Apple Music-style sidebar search field
+            HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                TextField("搜索", text: $appState.searchQuery)
+                    .foregroundStyle(isSearchFocused ? appState.themeManager.accentColor : .secondary)
+
+                TextField("搜索歌曲、艺人、专辑", text: $appState.searchQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
+                    .focused($isSearchFocused)
                     .onSubmit {
                         appState.selectedDestination = .search
                         appState.scheduleSearch(immediate: true)
@@ -24,29 +31,46 @@ struct SidebarView: View {
                         if !newValue.trimmingCharacters(in: .whitespaces).isEmpty {
                             appState.selectedDestination = .search
                             appState.scheduleSearch(immediate: false)
+                        } else if appState.selectedDestination == .search {
+                            appState.scheduleSearch(immediate: true)
                         }
                     }
-                if !appState.searchQuery.isEmpty {
+
+                if appState.isSearchingRemote {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .scaleEffect(0.75)
+                } else if !appState.searchQuery.isEmpty {
                     Button {
                         appState.searchQuery = ""
                         appState.scheduleSearch(immediate: true)
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .help("清空搜索")
                 }
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.065))
+                    .fill(Color.primary.opacity(isSearchFocused ? 0.08 : 0.055))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        isSearchFocused
+                            ? appState.themeManager.accentColor.opacity(0.65)
+                            : Color.primary.opacity(0.08),
+                        lineWidth: isSearchFocused ? 1.2 : 0.6
+                    )
             )
             .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 10)
 
             List(selection: Binding(
                 get: { appState.selectedDestination },
@@ -121,12 +145,13 @@ struct SidebarView: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            .contentMargins(.top, 6, for: .scrollContent)
 
-            // Bottom quick import status bar
-            VStack(spacing: 6) {
+            // Refined bottom import footer with hairline separator and balanced dual actions
+            VStack(spacing: 8) {
                 if appState.isScanning, let progress = appState.scanProgress {
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack {
+                        HStack(spacing: 6) {
                             ProgressView().controlSize(.mini)
                             Text("正在扫描 \(progress.scannedCount)/\(progress.totalCount)")
                                 .font(.caption2.weight(.medium))
@@ -138,32 +163,40 @@ struct SidebarView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.055))
+                    )
                 }
 
                 HStack(spacing: 8) {
-                    Button {
+                    SidebarFooterButton(
+                        title: "导入音乐",
+                        systemImage: "folder.badge.plus",
+                        accent: appState.themeManager.accentColor,
+                        helpText: "扫描本地无损音乐与 CUE 文件夹 (⌘O)"
+                    ) {
                         appState.promptAndAddMusicFolder()
-                    } label: {
-                        Label("导入音乐", systemImage: "folder.badge.plus")
-                            .font(.system(size: 12, weight: .medium))
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
 
-                    Button {
+                    SidebarFooterButton(
+                        title: "导入音源",
+                        systemImage: "puzzlepiece.extension",
+                        accent: appState.themeManager.accentColor,
+                        helpText: "导入 .js 音乐源脚本 (⇧⌘I)"
+                    ) {
                         appState.promptAndInstallPlugin()
-                    } label: {
-                        Image(systemName: "puzzlepiece.extension.fill")
-                            .font(.system(size: 12))
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .help("导入 .js 音乐源脚本")
                 }
             }
-            .padding(10)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(appState.themeManager.subtleStroke)
+                    .frame(height: 0.5)
+            }
         }
         .background(
             Group {
@@ -173,7 +206,11 @@ struct SidebarView: View {
                     Color(red: 0.11, green: 0.115, blue: 0.13)
                 }
             }
+            .ignoresSafeArea(.all, edges: .top)
         )
+        .onChange(of: appState.searchFocusNonce) { _, _ in
+            isSearchFocused = true
+        }
         .alert("新建播放列表", isPresented: $showNewPlaylistAlert) {
             TextField("输入歌单名称", text: $newPlaylistName)
             Button("取消", role: .cancel) {}
@@ -197,5 +234,47 @@ struct SidebarView: View {
                 .foregroundStyle(iconTint ?? appState.themeManager.accentColor)
         }
         .tag(tag)
+    }
+}
+
+private struct SidebarFooterButton: View {
+    let title: String
+    let systemImage: String
+    let accent: Color
+    let helpText: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(accent)
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(isHovered ? 0.10 : 0.055))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(isHovered ? 0.14 : 0.07), lineWidth: 0.6)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(helpText)
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.12)) {
+                isHovered = hovering
+            }
+        }
     }
 }
