@@ -7,7 +7,7 @@ struct DiscoverHomeView: View {
     @Bindable var appState: AppState
 
     private let gridColumns = [
-        GridItem(.adaptive(minimum: 168, maximum: 210), spacing: 20)
+        GridItem(.adaptive(minimum: 168, maximum: 210), spacing: 20, alignment: .top)
     ]
 
     var body: some View {
@@ -495,6 +495,7 @@ private struct RemotePlaylistCard: View {
                         .lineLimit(1)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)

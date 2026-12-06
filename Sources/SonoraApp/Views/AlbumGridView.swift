@@ -7,7 +7,7 @@ struct AlbumGridView: View {
     let albums: [AlbumGroup]
 
     private let columns = [
-        GridItem(.adaptive(minimum: 170, maximum: 210), spacing: 22)
+        GridItem(.adaptive(minimum: 170, maximum: 210), spacing: 22, alignment: .top)
     ]
 
     var body: some View {
