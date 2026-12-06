@@ -71,6 +71,7 @@ int sonora_decoder_seek(
     size_t err_buf_len
 );
 
+void sonora_decoder_abort(sonora_decoder_t *dec);
 void sonora_decoder_close(sonora_decoder_t *dec);
 
 // Metadata & embedded artwork probe

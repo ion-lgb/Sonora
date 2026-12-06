@@ -155,6 +155,7 @@ public final class AppState {
 
     private var artworkMemoryCache: [String: NSImage] = [:]
     private var playGeneration: UInt64 = 0
+    private var qualitySwitchGeneration: UInt64 = 0
     private var searchTask: Task<Void, Never>?
     private var lastNowPlayingPushTime: CFAbsoluteTime = 0
     private var lastNowPlayingState: PlaybackState = .stopped
@@ -801,6 +802,9 @@ public final class AppState {
         guard let track = currentTrack, track.isRemote else { return }
         guard targetQuality != currentPlayingQuality else { return }
 
+        let expectedPlayGen = playGeneration
+        qualitySwitchGeneration &+= 1
+        let switchGen = qualitySwitchGeneration
         isSwitchingQuality = true
         qualitySwitchError = nil
 
@@ -810,13 +814,27 @@ public final class AppState {
                 preferredQuality: targetQuality,
                 allowFallback: false
             )
+            guard playGeneration == expectedPlayGen, qualitySwitchGeneration == switchGen else {
+                if qualitySwitchGeneration == switchGen {
+                    isSwitchingQuality = false
+                }
+                return
+            }
             try await audioEngine.switchStreamKeepingPosition(newStream: resolved, fallbackDuration: track.duration)
+            guard playGeneration == expectedPlayGen, qualitySwitchGeneration == switchGen else {
+                if qualitySwitchGeneration == switchGen {
+                    isSwitchingQuality = false
+                }
+                return
+            }
             currentPlayingQuality = resolved.quality
             formatInfo = audioEngine.currentSnapshot().formatInfo
             isSwitchingQuality = false
         } catch {
-            isSwitchingQuality = false
-            qualitySwitchError = error.localizedDescription
+            if qualitySwitchGeneration == switchGen {
+                isSwitchingQuality = false
+                qualitySwitchError = error.localizedDescription
+            }
         }
     }
 

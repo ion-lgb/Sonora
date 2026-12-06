@@ -132,7 +132,15 @@ struct sonora_decoder {
     int32_t staging_cap_frames;
     int32_t staging_read_frame;
     int32_t staging_write_frame;
+
+    _Atomic bool aborted;
 };
+
+static int decoder_interrupt_cb(void *opaque) {
+    sonora_decoder_t *dec = (sonora_decoder_t *)opaque;
+    if (!dec) return 0;
+    return atomic_load_explicit(&dec->aborted, memory_order_acquire) ? 1 : 0;
+}
 
 static int ensure_staging_capacity(sonora_decoder_t *dec, int32_t needed_frames) {
     int32_t unread = dec->staging_write_frame - dec->staging_read_frame;
@@ -172,7 +180,8 @@ static int perform_seek_internal(sonora_decoder_t *dec, double abs_seconds) {
     if (abs_seconds < 0.0) abs_seconds = 0.0;
 
     AVStream *st = dec->fmt_ctx->streams[dec->stream_idx];
-    int64_t ts = (int64_t)(abs_seconds / av_q2d(st->time_base));
+    double tb = av_q2d(st->time_base);
+    int64_t ts = tb > 0.0 ? (int64_t)(abs_seconds / tb) : 0;
     if (st->start_time != AV_NOPTS_VALUE) {
         ts += st->start_time;
     }
@@ -218,6 +227,16 @@ sonora_decoder_t *sonora_decoder_open(
     dec->range_start = range_start > 0.0 ? range_start : 0.0;
     dec->range_end = range_end > 0.0 ? range_end : 0.0;
     dec->cursor_sec = dec->range_start;
+    atomic_init(&dec->aborted, false);
+
+    dec->fmt_ctx = avformat_alloc_context();
+    if (!dec->fmt_ctx) {
+        write_err(err_buf, err_buf_len, "avformat_alloc_context failed");
+        sonora_decoder_close(dec);
+        return NULL;
+    }
+    dec->fmt_ctx->interrupt_callback.callback = decoder_interrupt_cb;
+    dec->fmt_ctx->interrupt_callback.opaque = dec;
 
     AVDictionary *opts = NULL;
     if (is_http_url(url)) {
@@ -367,6 +386,9 @@ sonora_decoder_t *sonora_decoder_open(
 }
 
 static int decode_and_stage_frame(sonora_decoder_t *dec, AVFrame *frame, bool *hit_range_end) {
+    if (!frame || frame->nb_samples <= 0 || !frame->extended_data) {
+        return 0;
+    }
     AVStream *st = dec->fmt_ctx->streams[dec->stream_idx];
     double in_sr = (double)(dec->codec_ctx->sample_rate > 0 ? dec->codec_ctx->sample_rate : 44100);
     double frame_dur = (double)frame->nb_samples / in_sr;
@@ -420,10 +442,11 @@ static int decode_and_stage_frame(sonora_decoder_t *dec, AVFrame *frame, bool *h
     int32_t trim_head = 0;
     if (lower_bound > 0.0 && frame_pts < lower_bound) {
         double skip_sec = lower_bound - frame_pts;
-        trim_head = (int32_t)(skip_sec * (double)dec->out_sample_rate);
-        if (trim_head >= converted) {
+        double trim_d = skip_sec * (double)dec->out_sample_rate;
+        if (trim_d >= (double)converted) {
             return 0;
         }
+        trim_head = trim_d > 0.0 ? (int32_t)trim_d : 0;
     }
     if (dec->skip_until_sec > 0.0 && frame_pts + frame_dur >= dec->skip_until_sec) {
         dec->skip_until_sec = 0.0;
@@ -432,9 +455,11 @@ static int decode_and_stage_frame(sonora_decoder_t *dec, AVFrame *frame, bool *h
     int32_t usable = converted - trim_head;
     if (dec->range_end > 0.0 && frame_pts + frame_dur > dec->range_end) {
         double keep_sec = dec->range_end - (frame_pts > lower_bound ? frame_pts : lower_bound);
-        int32_t max_keep = keep_sec > 0.0 ? (int32_t)(keep_sec * (double)dec->out_sample_rate) : 0;
-        if (usable > max_keep) {
-            usable = max_keep;
+        double keep_d = keep_sec > 0.0 ? keep_sec * (double)dec->out_sample_rate : 0.0;
+        if (keep_d <= 0.0) {
+            usable = 0;
+        } else if (keep_d < (double)usable) {
+            usable = (int32_t)keep_d;
         }
         *hit_range_end = true;
     }
@@ -465,9 +490,17 @@ int sonora_decoder_read_pcm(
     if (out_frames_read) *out_frames_read = 0;
     if (out_eof) *out_eof = false;
 
+    if (atomic_load_explicit(&dec->aborted, memory_order_acquire)) {
+        if (out_eof) *out_eof = true;
+        return 0;
+    }
+
     bool hit_range_end = false;
 
-    while ((dec->staging_write_frame - dec->staging_read_frame) < max_frames && !dec->swr_flushed && !hit_range_end) {
+    while ((dec->staging_write_frame - dec->staging_read_frame) < max_frames &&
+           !dec->swr_flushed &&
+           !hit_range_end &&
+           !atomic_load_explicit(&dec->aborted, memory_order_acquire)) {
         int ret = avcodec_receive_frame(dec->codec_ctx, dec->frame);
         if (ret == 0) {
             int stage_err = decode_and_stage_frame(dec, dec->frame, &hit_range_end);
@@ -508,6 +541,10 @@ int sonora_decoder_read_pcm(
 
         int read_ret = av_read_frame(dec->fmt_ctx, dec->pkt);
         if (read_ret < 0) {
+            if (read_ret == AVERROR_EXIT || atomic_load_explicit(&dec->aborted, memory_order_acquire)) {
+                if (out_eof) *out_eof = true;
+                return 0;
+            }
             dec->packet_eof = true;
             avcodec_send_packet(dec->codec_ctx, NULL);
             dec->codec_flushed = true;
@@ -524,6 +561,12 @@ int sonora_decoder_read_pcm(
         } else {
             av_packet_unref(dec->pkt);
         }
+    }
+
+    if (atomic_load_explicit(&dec->aborted, memory_order_acquire)) {
+        if (out_frames_read) *out_frames_read = 0;
+        if (out_eof) *out_eof = true;
+        return 0;
     }
 
     if (hit_range_end) {
@@ -558,6 +601,10 @@ int sonora_decoder_seek(
         write_err(err_buf, err_buf_len, "Decoder is null");
         return AVERROR(EINVAL);
     }
+    if (atomic_load_explicit(&dec->aborted, memory_order_acquire)) {
+        write_err(err_buf, err_buf_len, "Decoder aborted");
+        return AVERROR_EXIT;
+    }
     if (relative_seconds < 0.0) relative_seconds = 0.0;
     double abs_sec = dec->range_start + relative_seconds;
     if (dec->range_end > 0.0 && abs_sec > dec->range_end) {
@@ -571,8 +618,14 @@ int sonora_decoder_seek(
     return ret;
 }
 
+void sonora_decoder_abort(sonora_decoder_t *dec) {
+    if (!dec) return;
+    atomic_store_explicit(&dec->aborted, true, memory_order_release);
+}
+
 void sonora_decoder_close(sonora_decoder_t *dec) {
     if (!dec) return;
+    atomic_store_explicit(&dec->aborted, true, memory_order_release);
     if (dec->pkt) av_packet_free(&dec->pkt);
     if (dec->frame) av_frame_free(&dec->frame);
     if (dec->swr_ctx) swr_free(&dec->swr_ctx);

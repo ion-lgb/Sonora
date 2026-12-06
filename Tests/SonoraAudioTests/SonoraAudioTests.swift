@@ -256,4 +256,79 @@ struct SonoraAudioTests {
         #expect(engine.currentSnapshot().state == .stopped)
         #expect(snapshotCount.load(ordering: .relaxed) > 0)
     }
+
+    @Test("FFmpegDecoder concurrent readPCM and abort/close stress test has zero UAF crashes")
+    func concurrentDecoderReadAndCloseStress() async throws {
+        let dir = try makeFixtureDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let flacURL = dir.appendingPathComponent("stress.flac")
+        try runFFmpeg([
+            "-f", "lavfi",
+            "-i", "sine=frequency=440:sample_rate=44100:duration=8.0",
+            "-ac", "2",
+            "-c:a", "flac",
+            flacURL.path
+        ])
+
+        for _ in 0..<25 {
+            let decoder = try FFmpegDecoder(url: flacURL, targetSampleRate: 48_000)
+            let reader = Task.detached {
+                let buf = UnsafeMutablePointer<Float>.allocate(capacity: 4096 * 2)
+                defer { buf.deallocate() }
+                while true {
+                    let (_, eof) = (try? decoder.readPCM(into: buf, maxFrames: 4096)) ?? (0, true)
+                    if eof { break }
+                }
+            }
+            let closer = Task.detached {
+                try? await Task.sleep(for: .milliseconds(2))
+                decoder.abort()
+                decoder.close()
+            }
+            await reader.value
+            await closer.value
+        }
+    }
+
+    @Test("AudioEngine rapid switchStreamKeepingPosition during playback never crashes")
+    @MainActor
+    func rapidQualitySwitchStress() async throws {
+        let dir = try makeFixtureDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let flacA = dir.appendingPathComponent("q_320.mp3")
+        let flacB = dir.appendingPathComponent("q_flac.flac")
+        try runFFmpeg([
+            "-f", "lavfi",
+            "-i", "sine=frequency=440:sample_rate=44100:duration=10.0",
+            "-ac", "2",
+            "-c:a", "libmp3lame", "-b:a", "320k",
+            flacA.path
+        ])
+        try runFFmpeg([
+            "-f", "lavfi",
+            "-i", "sine=frequency=660:sample_rate=96000:duration=10.0",
+            "-ac", "2",
+            "-c:a", "flac",
+            flacB.path
+        ])
+
+        let engine = AudioEngine()
+        engine.setVolume(0.0)
+        defer { engine.stop() }
+
+        let streamA = ResolvedAudioStream(url: flacA, quality: .high320)
+        let streamB = ResolvedAudioStream(url: flacB, quality: .hiRes24Bit)
+
+        try await engine.loadAndPlay(stream: streamA, fallbackDuration: 10.0)
+        try await Task.sleep(for: .milliseconds(120))
+
+        for i in 0..<10 {
+            let target = (i % 2 == 0) ? streamB : streamA
+            try await engine.switchStreamKeepingPosition(newStream: target, fallbackDuration: 10.0)
+            try await Task.sleep(for: .milliseconds(25))
+            #expect(engine.isPlaying == true)
+        }
+    }
 }

@@ -239,20 +239,20 @@ public final class AudioEngine: @unchecked Sendable {
 
     public func loadAndPlay(stream: ResolvedAudioStream, fallbackDuration: TimeInterval = 0) async throws {
         try ensureAudioGraphStarted()
-        let sampleRateInt = Int(engineSampleRate)
+        let sampleRateInt = stateLock.withLock { Int(engineSampleRate) }
 
         let decoder = try await openDecoderOffThread(stream: stream, targetSampleRate: sampleRateInt)
 
         stopDecodeTimers()
-        renderState.isResetting.store(true, ordering: .releasing)
-        renderState.isPlaying.store(false, ordering: .releasing)
-        renderState.ringBuffer.reset()
-        renderState.renderedFramesSinceBase.store(0, ordering: .releasing)
-        renderState.fadeInRemainingFrames.store(renderState.fadeInTotalFrames, ordering: .releasing)
+        let currentRenderState = stateLock.withLock { renderState }
+        currentRenderState.isResetting.store(true, ordering: .releasing)
+        currentRenderState.isPlaying.store(false, ordering: .releasing)
+        currentRenderState.renderedFramesSinceBase.store(0, ordering: .releasing)
+        currentRenderState.fadeInRemainingFrames.store(currentRenderState.fadeInTotalFrames, ordering: .releasing)
 
-        let generation = stateLock.withLock { () -> UInt64 in
-            activeDecoder?.close()
-            nextDecoder?.close()
+        let (generation, oldActive, oldNext) = stateLock.withLock { () -> (UInt64, FFmpegDecoder?, FFmpegDecoder?) in
+            let prevActive = activeDecoder
+            let prevNext = nextDecoder
             activeDecoder = decoder
             nextDecoder = nil
             activeStream = stream
@@ -267,18 +267,20 @@ public final class AudioEngine: @unchecked Sendable {
             pendingGaplessStream = nil
             endedNotified = false
             decodeLoopGeneration &+= 1
-            return decodeLoopGeneration
+            return (decodeLoopGeneration, prevActive, prevNext)
         }
 
-        // Prime ring buffer asynchronously on decodeQueue before un-muting audio callback
+        closeDecodersAsync(oldActive, oldNext)
+
+        // Reset ring buffer and prime asynchronously on decodeQueue (after any aborted old pump finishes)
         let primeFrames = stateLock.withLock { Int(engineSampleRate * 0.5) }
-        await primeRingBufferOffThread(generation: generation, targetFrames: primeFrames)
+        await primeRingBufferOffThread(generation: generation, targetFrames: primeFrames, resetRingBufferFirst: true)
 
         let stillCurrent = stateLock.withLock { decodeLoopGeneration == generation }
         guard stillCurrent else { return }
 
-        renderState.isResetting.store(false, ordering: .releasing)
-        renderState.isPlaying.store(true, ordering: .releasing)
+        currentRenderState.isResetting.store(false, ordering: .releasing)
+        currentRenderState.isPlaying.store(true, ordering: .releasing)
 
         startDecodeAndMonitorTimers(generation: generation)
         emitSnapshot()
@@ -286,47 +288,58 @@ public final class AudioEngine: @unchecked Sendable {
 
     public func preloadNext(stream: ResolvedAudioStream?) async {
         guard let stream else {
-            stateLock.withLock {
-                nextDecoder?.close()
+            let oldNext = stateLock.withLock { () -> FFmpegDecoder? in
+                let prev = nextDecoder
                 nextDecoder = nil
                 nextStream = nil
+                return prev
             }
+            closeDecodersAsync(oldNext)
             return
         }
 
-        let sampleRateInt = Int(engineSampleRate)
+        let sampleRateInt = stateLock.withLock { Int(engineSampleRate) }
         guard let decoder = try? await openDecoderOffThread(stream: stream, targetSampleRate: sampleRateInt) else {
             return
         }
 
-        stateLock.withLock {
-            nextDecoder?.close()
+        let oldNext = stateLock.withLock { () -> FFmpegDecoder? in
+            let prev = nextDecoder
             nextDecoder = decoder
             nextStream = stream
+            return prev
         }
+        closeDecodersAsync(oldNext)
     }
 
     /// Seamlessly switches the active stream (e.g. changing third-party quality) while keeping the exact playback timestamp.
     public func switchStreamKeepingPosition(newStream: ResolvedAudioStream, fallbackDuration: TimeInterval = 0) async throws {
         try ensureAudioGraphStarted()
-        let wasPlaying = isPlaying
-        let resumeTime = currentTime
-        let sampleRateInt = Int(engineSampleRate)
+        let initialWasPlaying = isPlaying
+        let initialResumeTime = currentTime
+        let sampleRateInt = stateLock.withLock { Int(engineSampleRate) }
 
         let newDecoder = try await openDecoderOffThread(stream: newStream, targetSampleRate: sampleRateInt)
+        let resumeTime = max(initialResumeTime, currentTime)
         if resumeTime > 0.1 {
-            try await seekDecoderOffThread(newDecoder, to: resumeTime)
+            do {
+                try await seekDecoderOffThread(newDecoder, to: resumeTime)
+            } catch {
+                closeDecodersAsync(newDecoder)
+                throw error
+            }
         }
 
+        let wasPlaying = isPlaying || initialWasPlaying
         stopDecodeTimers()
-        renderState.isResetting.store(true, ordering: .releasing)
-        renderState.isPlaying.store(false, ordering: .releasing)
-        renderState.ringBuffer.reset()
-        renderState.renderedFramesSinceBase.store(0, ordering: .releasing)
-        renderState.fadeInRemainingFrames.store(renderState.fadeInTotalFrames, ordering: .releasing)
+        let currentRenderState = stateLock.withLock { renderState }
+        currentRenderState.isResetting.store(true, ordering: .releasing)
+        currentRenderState.isPlaying.store(false, ordering: .releasing)
+        currentRenderState.renderedFramesSinceBase.store(0, ordering: .releasing)
+        currentRenderState.fadeInRemainingFrames.store(currentRenderState.fadeInTotalFrames, ordering: .releasing)
 
-        let generation = stateLock.withLock { () -> UInt64 in
-            activeDecoder?.close()
+        let (generation, oldActive) = stateLock.withLock { () -> (UInt64, FFmpegDecoder?) in
+            let prevActive = activeDecoder
             activeDecoder = newDecoder
             activeStream = newStream
             currentBaseTime = resumeTime
@@ -339,19 +352,19 @@ public final class AudioEngine: @unchecked Sendable {
             pendingGaplessStream = nil
             endedNotified = false
             decodeLoopGeneration &+= 1
-            return decodeLoopGeneration
+            return (decodeLoopGeneration, prevActive)
         }
 
-        if wasPlaying {
-            let primeFrames = stateLock.withLock { Int(engineSampleRate * 0.4) }
-            await primeRingBufferOffThread(generation: generation, targetFrames: primeFrames)
-        }
+        closeDecodersAsync(oldActive)
+
+        let primeFrames = wasPlaying ? stateLock.withLock { Int(engineSampleRate * 0.4) } : 0
+        await primeRingBufferOffThread(generation: generation, targetFrames: primeFrames, resetRingBufferFirst: true)
 
         let stillCurrent = stateLock.withLock { decodeLoopGeneration == generation }
         guard stillCurrent else { return }
 
-        renderState.isResetting.store(false, ordering: .releasing)
-        renderState.isPlaying.store(wasPlaying, ordering: .releasing)
+        currentRenderState.isResetting.store(false, ordering: .releasing)
+        currentRenderState.isPlaying.store(wasPlaying, ordering: .releasing)
         startDecodeAndMonitorTimers(generation: generation)
         emitSnapshot()
     }
@@ -388,29 +401,40 @@ public final class AudioEngine: @unchecked Sendable {
     }
 
     public func stop() {
-        renderState.isPlaying.store(false, ordering: .releasing)
+        let currentRenderState = stateLock.withLock { renderState }
+        currentRenderState.isPlaying.store(false, ordering: .releasing)
         stopDecodeTimers()
-        renderState.isResetting.store(true, ordering: .releasing)
-        renderState.ringBuffer.reset()
-        renderState.renderedFramesSinceBase.store(0, ordering: .releasing)
-        renderState.isResetting.store(false, ordering: .releasing)
+        currentRenderState.isResetting.store(true, ordering: .releasing)
+        currentRenderState.renderedFramesSinceBase.store(0, ordering: .releasing)
 
-        stateLock.lock()
-        decodeLoopGeneration &+= 1
-        activeDecoder?.close()
-        nextDecoder?.close()
-        activeDecoder = nil
-        nextDecoder = nil
-        activeStream = nil
-        nextStream = nil
-        currentBaseTime = 0
-        currentDuration = 0
-        currentFormatInfo = SonoraCore.AudioFormatInfo()
-        currentState = .stopped
-        decoderEOFReached = false
-        gaplessBoundaryFrame = nil
-        pendingGaplessStream = nil
-        stateLock.unlock()
+        let (generation, oldActive, oldNext) = stateLock.withLock { () -> (UInt64, FFmpegDecoder?, FFmpegDecoder?) in
+            decodeLoopGeneration &+= 1
+            let prevActive = activeDecoder
+            let prevNext = nextDecoder
+            activeDecoder = nil
+            nextDecoder = nil
+            activeStream = nil
+            nextStream = nil
+            currentBaseTime = 0
+            currentDuration = 0
+            currentFormatInfo = SonoraCore.AudioFormatInfo()
+            currentState = .stopped
+            decoderEOFReached = false
+            gaplessBoundaryFrame = nil
+            pendingGaplessStream = nil
+            return (decodeLoopGeneration, prevActive, prevNext)
+        }
+
+        closeDecodersAsync(oldActive, oldNext)
+        currentRenderState.ringBuffer.reset()
+        decodeQueue.async { [weak self] in
+            guard let self else { return }
+            let stillStopped = self.stateLock.withLock { self.decodeLoopGeneration == generation }
+            if stillStopped {
+                currentRenderState.ringBuffer.reset()
+            }
+        }
+        currentRenderState.isResetting.store(false, ordering: .releasing)
 
         spectrumAnalyzer.reset()
         onSpectrum?(Array(repeating: 0, count: 32))
@@ -425,19 +449,22 @@ public final class AudioEngine: @unchecked Sendable {
         }
         let target = max(0, min(seconds, currentDuration > 0 ? currentDuration : seconds))
         let wasPlaying = (currentState == .playing)
+        let currentRenderState = renderState
         decodeLoopGeneration &+= 1
         let generation = decodeLoopGeneration
         stateLock.unlock()
 
         stopDecodeTimers()
-        renderState.isResetting.store(true, ordering: .releasing)
-        renderState.isPlaying.store(false, ordering: .releasing)
-        renderState.ringBuffer.reset()
-        renderState.renderedFramesSinceBase.store(0, ordering: .releasing)
-        renderState.fadeInRemainingFrames.store(renderState.fadeInTotalFrames / 2, ordering: .releasing)
+        currentRenderState.isResetting.store(true, ordering: .releasing)
+        currentRenderState.isPlaying.store(false, ordering: .releasing)
+        currentRenderState.renderedFramesSinceBase.store(0, ordering: .releasing)
+        currentRenderState.fadeInRemainingFrames.store(currentRenderState.fadeInTotalFrames / 2, ordering: .releasing)
 
         decodeQueue.async { [weak self] in
             guard let self else { return }
+            let stillCurrentBeforeSeek = self.stateLock.withLock { self.decodeLoopGeneration == generation }
+            guard stillCurrentBeforeSeek else { return }
+
             do {
                 try decoder.seek(toRelativeSeconds: target)
                 self.stateLock.lock()
@@ -451,15 +478,21 @@ public final class AudioEngine: @unchecked Sendable {
                 self.gaplessBoundaryFrame = nil
                 self.pendingGaplessStream = nil
                 self.endedNotified = false
+                let primeFrames = Int(self.engineSampleRate * 0.4)
                 self.stateLock.unlock()
 
-                self.pumpDecoderIntoRingBuffer(generation: generation, targetFrames: Int(self.engineSampleRate * 0.4))
-                self.renderState.isResetting.store(false, ordering: .releasing)
-                self.renderState.isPlaying.store(wasPlaying, ordering: .releasing)
+                self.pumpDecoderIntoRingBuffer(generation: generation, targetFrames: primeFrames, resetRingBufferFirst: true)
+                let stillCurrentAfterPrime = self.stateLock.withLock { self.decodeLoopGeneration == generation }
+                guard stillCurrentAfterPrime else { return }
+
+                currentRenderState.isResetting.store(false, ordering: .releasing)
+                currentRenderState.isPlaying.store(wasPlaying, ordering: .releasing)
                 self.startDecodeAndMonitorTimers(generation: generation)
                 self.emitSnapshot()
             } catch {
-                self.renderState.isResetting.store(false, ordering: .releasing)
+                let isStillCurrent = self.stateLock.withLock { self.decodeLoopGeneration == generation }
+                guard isStillCurrent else { return }
+                currentRenderState.isResetting.store(false, ordering: .releasing)
                 self.onError?(error.localizedDescription)
             }
         }
@@ -546,9 +579,22 @@ public final class AudioEngine: @unchecked Sendable {
         }
     }
 
+    private func closeDecodersAsync(_ decoders: FFmpegDecoder?...) {
+        let nonNil = decoders.compactMap { $0 }
+        guard !nonNil.isEmpty else { return }
+        for decoder in nonNil {
+            decoder.abort()
+        }
+        DispatchQueue.global(qos: .utility).async {
+            for decoder in nonNil {
+                decoder.close()
+            }
+        }
+    }
+
     private func seekDecoderOffThread(_ decoder: FFmpegDecoder, to seconds: TimeInterval) async throws {
         try await withCheckedThrowingContinuation { continuation in
-            decodeQueue.async {
+            DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     try decoder.seek(toRelativeSeconds: seconds)
                     continuation.resume()
@@ -559,10 +605,14 @@ public final class AudioEngine: @unchecked Sendable {
         }
     }
 
-    private func primeRingBufferOffThread(generation: UInt64, targetFrames: Int) async {
+    private func primeRingBufferOffThread(generation: UInt64, targetFrames: Int, resetRingBufferFirst: Bool = false) async {
         await withCheckedContinuation { continuation in
             decodeQueue.async { [weak self] in
-                self?.pumpDecoderIntoRingBuffer(generation: generation, targetFrames: targetFrames)
+                self?.pumpDecoderIntoRingBuffer(
+                    generation: generation,
+                    targetFrames: targetFrames,
+                    resetRingBufferFirst: resetRingBufferFirst
+                )
                 continuation.resume()
             }
         }
@@ -600,15 +650,24 @@ public final class AudioEngine: @unchecked Sendable {
         stateLock.unlock()
     }
 
-    private func pumpDecoderIntoRingBuffer(generation: UInt64, targetFrames: Int) {
+    private func pumpDecoderIntoRingBuffer(generation: UInt64, targetFrames: Int, resetRingBufferFirst: Bool = false) {
+        let currentRenderState: RenderState
+        var decoder: FFmpegDecoder
         stateLock.lock()
         guard decodeLoopGeneration == generation,
-              let decoder = activeDecoder,
+              let active = activeDecoder,
               !decoderEOFReached else {
             stateLock.unlock()
             return
         }
+        currentRenderState = renderState
+        decoder = active
         stateLock.unlock()
+
+        if resetRingBufferFirst {
+            currentRenderState.ringBuffer.reset()
+        }
+        guard targetFrames > 0 else { return }
 
         let chunkFrames = 4096
         let temp = UnsafeMutablePointer<Float>.allocate(capacity: chunkFrames * 2)
@@ -616,39 +675,60 @@ public final class AudioEngine: @unchecked Sendable {
 
         var writtenTotal = 0
         while writtenTotal < targetFrames {
-            let availWriteFrames = renderState.ringBuffer.availableWriteFloats / 2
+            let stillCurrent = stateLock.withLock { decodeLoopGeneration == generation }
+            if !stillCurrent { break }
+
+            let availWriteFrames = currentRenderState.ringBuffer.availableWriteFloats / 2
             if availWriteFrames < chunkFrames {
                 break
             }
 
             do {
                 let (framesRead, eof) = try decoder.readPCM(into: temp, maxFrames: chunkFrames)
+
+                let stillValidAfterRead = stateLock.withLock { decodeLoopGeneration == generation }
+                if !stillValidAfterRead { break }
+
                 if framesRead > 0 {
-                    let writtenFloats = renderState.ringBuffer.write(temp, floatCount: framesRead * 2)
+                    let writtenFloats = currentRenderState.ringBuffer.write(temp, floatCount: framesRead * 2)
                     let writtenFrames = writtenFloats / 2
                     writtenTotal += writtenFrames
                     stateLock.lock()
-                    cumulativeDecodedFramesForActive += UInt64(writtenFrames)
+                    if decodeLoopGeneration == generation {
+                        cumulativeDecodedFramesForActive += UInt64(writtenFrames)
+                    }
                     stateLock.unlock()
                 }
                 if eof {
+                    var oldToClose: FFmpegDecoder?
+                    var shouldContinue = false
                     stateLock.lock()
-                    if let upcomingDecoder = nextDecoder, let upcomingStream = nextStream {
+                    if decodeLoopGeneration == generation,
+                       let upcomingDecoder = nextDecoder,
+                       let upcomingStream = nextStream {
                         // Seamless gapless transition into next decoder!
                         gaplessBoundaryFrame = cumulativeDecodedFramesForActive
                         pendingGaplessStream = upcomingStream
                         pendingGaplessFormat = upcomingDecoder.streamInfo
                         pendingGaplessDuration = upcomingDecoder.durationSeconds
-                        activeDecoder?.close()
+                        oldToClose = activeDecoder
                         activeDecoder = upcomingDecoder
+                        decoder = upcomingDecoder
                         nextDecoder = nil
                         nextStream = nil
                         decoderEOFReached = false
-                        stateLock.unlock()
+                        shouldContinue = true
+                    } else if decodeLoopGeneration == generation {
+                        decoderEOFReached = true
+                    }
+                    stateLock.unlock()
+
+                    if let oldToClose {
+                        closeDecodersAsync(oldToClose)
+                    }
+                    if shouldContinue {
                         continue
                     } else {
-                        decoderEOFReached = true
-                        stateLock.unlock()
                         break
                     }
                 }
@@ -656,10 +736,14 @@ public final class AudioEngine: @unchecked Sendable {
                     break
                 }
             } catch {
-                stateLock.lock()
-                decoderEOFReached = true
-                stateLock.unlock()
-                onError?(error.localizedDescription)
+                let isStillCurrent = stateLock.withLock { () -> Bool in
+                    guard decodeLoopGeneration == generation else { return false }
+                    decoderEOFReached = true
+                    return true
+                }
+                if isStillCurrent {
+                    onError?(error.localizedDescription)
+                }
                 break
             }
         }

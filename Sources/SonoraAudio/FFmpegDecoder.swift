@@ -19,7 +19,10 @@ public enum AudioEngineError: LocalizedError, Sendable {
 }
 
 public final class FFmpegDecoder: @unchecked Sendable {
+    private let ioLock = NSLock()
+    private let stateLock = NSLock()
     private var handle: OpaquePointer?
+    private var isClosed = false
     public let streamInfo: AudioFormatInfo
     public let durationSeconds: TimeInterval
     public let outputSampleRate: Int
@@ -97,23 +100,55 @@ public final class FFmpegDecoder: @unchecked Sendable {
         close()
     }
 
-    public func close() {
-        if let handle {
-            sonora_decoder_close(handle)
-            self.handle = nil
+    /// Signals any in-flight FFmpeg network/file read to abort immediately without blocking on `ioLock`.
+    public func abort() {
+        stateLock.lock()
+        if let handle, !isClosed {
+            sonora_decoder_abort(handle)
         }
+        stateLock.unlock()
+    }
+
+    public func close() {
+        stateLock.lock()
+        if isClosed {
+            stateLock.unlock()
+            return
+        }
+        isClosed = true
+        if let handle {
+            sonora_decoder_abort(handle)
+        }
+        stateLock.unlock()
+
+        ioLock.lock()
+        stateLock.lock()
+        let handleToClose = handle
+        handle = nil
+        stateLock.unlock()
+        if let handleToClose {
+            sonora_decoder_close(handleToClose)
+        }
+        ioLock.unlock()
     }
 
     public func readPCM(
         into buffer: UnsafeMutablePointer<Float>,
         maxFrames: Int
     ) throws -> (framesRead: Int, eof: Bool) {
-        guard let handle else {
+        ioLock.lock()
+        defer { ioLock.unlock() }
+
+        stateLock.lock()
+        let activeHandle = isClosed ? nil : handle
+        stateLock.unlock()
+
+        guard let activeHandle else {
             return (0, true)
         }
         var framesRead: Int32 = 0
         var eof = false
-        let ret = sonora_decoder_read_pcm(handle, buffer, Int32(maxFrames), &framesRead, &eof)
+        let ret = sonora_decoder_read_pcm(activeHandle, buffer, Int32(maxFrames), &framesRead, &eof)
         if ret < 0 {
             throw AudioEngineError.decodeFailed("FFmpeg error code \(ret)")
         }
@@ -121,9 +156,16 @@ public final class FFmpegDecoder: @unchecked Sendable {
     }
 
     public func seek(toRelativeSeconds seconds: TimeInterval) throws {
-        guard let handle else { return }
+        ioLock.lock()
+        defer { ioLock.unlock() }
+
+        stateLock.lock()
+        let activeHandle = isClosed ? nil : handle
+        stateLock.unlock()
+
+        guard let activeHandle else { return }
         var errBuf = [CChar](repeating: 0, count: 256)
-        let ret = sonora_decoder_seek(handle, seconds, &errBuf, errBuf.count)
+        let ret = sonora_decoder_seek(activeHandle, seconds, &errBuf, errBuf.count)
         if ret < 0 {
             throw AudioEngineError.seekFailed(Self.decodeCStringBuffer(errBuf))
         }
