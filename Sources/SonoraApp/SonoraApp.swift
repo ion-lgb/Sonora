@@ -33,7 +33,7 @@ struct SonoraApp: App {
         WindowGroup("Sonora") {
             MainSplitView(appState: appState)
                 .frame(minWidth: 1020, minHeight: 680)
-                .preferredColorScheme(appState.themeManager.preferredColorScheme)
+                .preferredColorScheme(appState.showImmersiveLyrics ? .dark : appState.themeManager.preferredColorScheme)
                 .tint(appState.themeManager.accentColor)
                 .task {
                     await appState.bootstrapIfNeeded()

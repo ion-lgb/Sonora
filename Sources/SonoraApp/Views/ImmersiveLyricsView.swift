@@ -72,7 +72,7 @@ struct ImmersiveLyricsView: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .sonoraGlassCapsule(interactive: true)
+                    .sonoraGlassCapsule(interactive: true, clear: true)
                     .padding(.leading, 82)
 
                     Spacer()
@@ -89,7 +89,7 @@ struct ImmersiveLyricsView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .sonoraGlassCapsule(interactive: true)
+                    .sonoraGlassCapsule(interactive: true, clear: true)
                     .padding(.trailing, 18)
                 }
                 .padding(.top, 10)
@@ -136,12 +136,13 @@ struct ImmersiveLyricsView: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
-                    .sonoraGlassCapsule(interactive: true)
+                    .sonoraGlassCapsule(interactive: true, clear: true)
                     .padding(.trailing, 18)
                     .padding(.bottom, 16)
                 }
             }
         }
+        .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
         .popover(isPresented: $showEQPopover) {
@@ -234,7 +235,7 @@ struct ImmersiveLyricsView: View {
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(track.isFavorite ? ThemeManager.appleMusicRose : .white.opacity(0.88))
                                 .frame(width: 28, height: 28)
-                                .background(Circle().fill(Color.white.opacity(0.14)))
+                                .sonoraGlassCircle(interactive: true, clear: true)
                         }
                         .help(track.isFavorite ? "取消喜欢" : "收藏歌曲")
 
@@ -245,7 +246,7 @@ struct ImmersiveLyricsView: View {
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(.white.opacity(0.88))
                                 .frame(width: 28, height: 28)
-                                .background(Circle().fill(Color.white.opacity(0.14)))
+                                .sonoraGlassCircle(interactive: true, clear: true)
                         }
                         .help("更多选项")
                         .popover(isPresented: $showMorePopover, arrowEdge: .bottom) {

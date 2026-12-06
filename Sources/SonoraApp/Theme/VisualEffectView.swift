@@ -35,16 +35,17 @@ public struct VisualEffectView: NSViewRepresentable {
 
 public extension View {
     @ViewBuilder
-    func sonoraGlassCapsule(tint: Color? = nil, interactive: Bool = false) -> some View {
+    func sonoraGlassCapsule(tint: Color? = nil, interactive: Bool = false, clear: Bool = false) -> some View {
         if #available(macOS 26.0, *) {
-            let base: Glass = tint.map { Glass.regular.tint($0) } ?? .regular
-            let finalGlass = interactive ? base.interactive() : base
+            let style: Glass = clear ? .clear : .regular
+            let tinted: Glass = tint.map { style.tint($0) } ?? style
+            let finalGlass = interactive ? tinted.interactive() : tinted
             self.glassEffect(finalGlass, in: .capsule)
         } else {
             self
                 .background(
                     Capsule()
-                        .fill(.ultraThinMaterial)
+                        .fill(clear ? AnyShapeStyle(Color.white.opacity(0.08)) : AnyShapeStyle(.ultraThinMaterial))
                         .overlay(
                             Capsule()
                                 .fill(tint?.opacity(0.22) ?? Color.clear)
@@ -52,18 +53,19 @@ public extension View {
                 )
                 .overlay(
                     Capsule()
-                        .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.75)
+                        .strokeBorder(Color.white.opacity(0.30), lineWidth: 0.75)
                 )
                 .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
         }
     }
 
     @ViewBuilder
-    func sonoraGlassCard(cornerRadius: CGFloat = 20, tint: Color? = nil, interactive: Bool = false) -> some View {
+    func sonoraGlassCard(cornerRadius: CGFloat = 20, tint: Color? = nil, interactive: Bool = false, clear: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if #available(macOS 26.0, *) {
-            let base: Glass = tint.map { Glass.regular.tint($0) } ?? .regular
-            let finalGlass = interactive ? base.interactive() : base
+            let style: Glass = clear ? .clear : .regular
+            let tinted: Glass = tint.map { style.tint($0) } ?? style
+            let finalGlass = interactive ? tinted.interactive() : tinted
             self.glassEffect(finalGlass, in: shape)
         } else {
             self
@@ -74,15 +76,16 @@ public extension View {
     }
 
     @ViewBuilder
-    func sonoraGlassCircle(tint: Color? = nil, interactive: Bool = true) -> some View {
+    func sonoraGlassCircle(tint: Color? = nil, interactive: Bool = true, clear: Bool = false) -> some View {
         if #available(macOS 26.0, *) {
-            let base: Glass = tint.map { Glass.regular.tint($0) } ?? .regular
-            let finalGlass = interactive ? base.interactive() : base
+            let style: Glass = clear ? .clear : .regular
+            let tinted: Glass = tint.map { style.tint($0) } ?? style
+            let finalGlass = interactive ? tinted.interactive() : tinted
             self.glassEffect(finalGlass, in: .circle)
         } else {
             self
-                .background(Circle().fill(.ultraThinMaterial))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.24), lineWidth: 0.6))
+                .background(Circle().fill(clear ? AnyShapeStyle(Color.white.opacity(0.10)) : AnyShapeStyle(.ultraThinMaterial)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.6))
         }
     }
 }
