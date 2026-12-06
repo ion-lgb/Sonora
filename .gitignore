@@ -1,9 +1,32 @@
+# SwiftPM & Xcode Build Artifacts
 .build/
 .swiftpm/
 build/
-.DS_Store
-*.xcuserstate
-xcuserdata/
 DerivedData/
-Sonora.xcodeproj/xcuserdata/
-Sonora.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+xcuserdata/
+*.xcuserstate
+*.moved-aside
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+
+# Profiling & Coverage
+*.profraw
+*.profdata
+
+# macOS Metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Local Secrets & User Custom Sources
+.env
+.env.*
+*.local.js
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

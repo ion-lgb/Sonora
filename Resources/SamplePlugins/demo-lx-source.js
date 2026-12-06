@@ -3,7 +3,7 @@
  * @description 演示如何通过 globalThis.lx 声明支持音质并响应音频流解析请求。请替换为合法开放音频服务地址。
  * @version 1.0.0
  * @author Sonora Team
- * @homepage https://github.com/sonora-player
+ * @homepage https://github.com/ion-lgb/Sonora
  */
 
 const { EVENT_NAMES, request, on, send, utils } = globalThis.lx;
