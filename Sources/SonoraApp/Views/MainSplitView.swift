@@ -7,76 +7,77 @@ struct MainSplitView: View {
 
     var body: some View {
         ZStack {
-            // Real macOS Native NavigationSplitView — unlocks macOS 26/27 floating Liquid Glass sidebar automatically
-            NavigationSplitView(columnVisibility: $columnVisibility) {
-                SidebarView(appState: appState)
-                    .navigationSplitViewColumnWidth(min: 204, ideal: 224, max: 268)
-            } detail: {
-                ZStack(alignment: .bottom) {
-                    // Full-bleed scrolling content stage (scrolls cleanly underneath the floating Liquid Glass player pill)
-                    mainContentStage
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(stageBackground.ignoresSafeArea())
-
-                    // Floating Liquid Glass Queue Drawer (top-right card hovering above the player pill)
-                    if appState.showQueueDrawer {
-                        HStack {
-                            Spacer()
-                            QueueDrawerView(appState: appState)
-                                .padding(.top, 14)
-                                .padding(.trailing, 14)
-                                .padding(.bottom, 86)
-                        }
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                        .zIndex(20)
-                    }
-
-                    // Signature Apple Music macOS Liquid Glass Floating Bottom Player Pill
-                    VStack(spacing: 10) {
-                        if let errorMsg = appState.playbackErrorMessage {
-                            HStack(spacing: 10) {
-                                Image(systemName: "exclamationmark.circle.fill")
-                                    .foregroundStyle(.white)
-                                Text(errorMsg)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white)
-                                    .lineLimit(2)
-                                Spacer()
-                                Button("关闭") {
-                                    appState.playbackErrorMessage = nil
-                                }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(
-                                Capsule()
-                                    .fill(Color.red.opacity(0.92))
-                                    .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
-                            )
-                            .frame(maxWidth: 520)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
-
-                        TopPlayerToolbarView(appState: appState)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 16)
-                    .zIndex(30)
-                }
-                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-            }
-            .navigationSplitViewStyle(.balanced)
-
-            // Full-window Apple Music Immersive Fluid Lyrics Overlay
             if appState.showImmersiveLyrics {
+                // Full-window Apple Music Immersive Liquid Glass Player (completely replaces NavigationSplitView so no sidebar toggle leaks over top-left)
                 ImmersiveLyricsView(appState: appState)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    .zIndex(50)
+                    .transition(.opacity)
+            } else {
+                // Real macOS Native NavigationSplitView — unlocks macOS 26/27 floating Liquid Glass sidebar automatically
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    SidebarView(appState: appState)
+                        .navigationSplitViewColumnWidth(min: 204, ideal: 224, max: 268)
+                } detail: {
+                    ZStack(alignment: .bottom) {
+                        // Full-bleed scrolling content stage (scrolls cleanly underneath the floating Liquid Glass player pill)
+                        mainContentStage
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(stageBackground.ignoresSafeArea())
+
+                        // Floating Liquid Glass Queue Drawer (top-right card hovering above the player pill)
+                        if appState.showQueueDrawer {
+                            HStack {
+                                Spacer()
+                                QueueDrawerView(appState: appState)
+                                    .padding(.top, 14)
+                                    .padding(.trailing, 14)
+                                    .padding(.bottom, 86)
+                            }
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                            .zIndex(20)
+                        }
+
+                        // Signature Apple Music macOS Liquid Glass Floating Bottom Player Pill
+                        VStack(spacing: 10) {
+                            if let errorMsg = appState.playbackErrorMessage {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "exclamationmark.circle.fill")
+                                        .foregroundStyle(.white)
+                                    Text(errorMsg)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.white)
+                                        .lineLimit(2)
+                                    Spacer()
+                                    Button("关闭") {
+                                        appState.playbackErrorMessage = nil
+                                    }
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(
+                                    Capsule()
+                                        .fill(Color.red.opacity(0.92))
+                                        .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+                                )
+                                .frame(maxWidth: 520)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
+
+                            TopPlayerToolbarView(appState: appState)
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 16)
+                        .zIndex(30)
+                    }
+                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                }
+                .navigationSplitViewStyle(.balanced)
+                .transition(.opacity)
             }
         }
+        .animation(.easeInOut(duration: 0.25), value: appState.showImmersiveLyrics)
     }
 
     @ViewBuilder
