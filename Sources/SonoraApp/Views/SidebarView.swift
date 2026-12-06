@@ -13,6 +13,8 @@ struct SidebarView: View {
                 appState.selectedDestination = dest
                 appState.selectedAlbum = nil
                 appState.selectedArtistName = nil
+                appState.selectedRemotePlaylist = nil
+                appState.selectedRemotePlaylistDetail = nil
                 appState.showImmersiveLyrics = false
                 if case .playlist(let id) = dest {
                     Task { await appState.loadPlaylistTracks(playlistId: id) }
@@ -21,10 +23,11 @@ struct SidebarView: View {
         )) {
             Section {
                 sidebarRow("搜索", icon: "magnifyingglass", tag: .search)
-                sidebarRow("最近添加", icon: "clock", tag: .recentlyAdded)
+                sidebarRow("主页", icon: "house", tag: .home)
             }
 
             Section("资料库") {
+                sidebarRow("最近添加", icon: "clock", tag: .recentlyAdded)
                 sidebarRow("艺人", icon: "music.mic", tag: .artists)
                 sidebarRow("专辑", icon: "square.stack", tag: .albums)
                 sidebarRow("歌曲", icon: "music.note", tag: .songs)

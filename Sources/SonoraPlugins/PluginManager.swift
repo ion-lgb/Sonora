@@ -254,6 +254,23 @@ public actor PluginManager {
         await lxCatalogProvider.fetchCoverURL(for: track)
     }
 
+    public func playlistTags(for platform: String) -> [PlaylistTagOption] {
+        LXPlatformCatalogProvider.playlistTags(for: platform)
+    }
+
+    public func fetchRemotePlaylists(
+        platform: String,
+        tagValue: String? = nil,
+        page: Int = 1,
+        limit: Int = 24
+    ) async -> RemotePlaylistPage {
+        await lxCatalogProvider.fetchPlaylists(platform: platform, tagValue: tagValue, page: page, limit: limit)
+    }
+
+    public func fetchRemotePlaylistDetail(playlist: RemotePlaylist, limit: Int = 100) async -> RemotePlaylistDetail {
+        await lxCatalogProvider.fetchPlaylistDetail(playlist: playlist, limit: limit)
+    }
+
     /// Loads bundled sample plugins when user wants to test or inspect the plugin format.
     public func installSamplePlugins(from directory: URL) async throws {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []

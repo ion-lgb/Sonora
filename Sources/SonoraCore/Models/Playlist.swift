@@ -141,3 +141,86 @@ public struct PlayHistoryEntry: Identifiable, Codable, Sendable {
         self.track = track
     }
 }
+
+// MARK: - Remote Online Platform Playlists (歌单广场)
+
+public struct PlaylistTagOption: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var value: String
+
+    public init(id: String, name: String, value: String) {
+        self.id = id
+        self.name = name
+        self.value = value
+    }
+}
+
+public struct RemotePlaylist: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var remoteId: String
+    public var sourceKey: String
+    public var title: String
+    public var creator: String
+    public var descriptionText: String
+    public var coverURL: String?
+    public var playCountText: String
+    public var trackCount: Int?
+
+    public init(
+        id: String? = nil,
+        remoteId: String,
+        sourceKey: String,
+        title: String,
+        creator: String = "",
+        descriptionText: String = "",
+        coverURL: String? = nil,
+        playCountText: String = "",
+        trackCount: Int? = nil
+    ) {
+        self.id = id ?? "rpl:\(sourceKey):\(remoteId)"
+        self.remoteId = remoteId
+        self.sourceKey = sourceKey
+        self.title = title
+        self.creator = creator
+        self.descriptionText = descriptionText
+        self.coverURL = coverURL
+        self.playCountText = playCountText
+        self.trackCount = trackCount
+    }
+
+    public static func formatPlayCount(_ count: Int64) -> String {
+        if count <= 0 { return "" }
+        if count >= 100_000_000 {
+            return String(format: "%.1f亿", Double(count) / 100_000_000.0)
+        }
+        if count >= 10_000 {
+            return String(format: "%.1f万", Double(count) / 10_000.0)
+        }
+        return "\(count)"
+    }
+}
+
+public struct RemotePlaylistPage: Sendable {
+    public var playlists: [RemotePlaylist]
+    public var page: Int
+    public var hasMore: Bool
+    public var sourceKey: String
+
+    public init(playlists: [RemotePlaylist], page: Int, hasMore: Bool, sourceKey: String) {
+        self.playlists = playlists
+        self.page = page
+        self.hasMore = hasMore
+        self.sourceKey = sourceKey
+    }
+}
+
+public struct RemotePlaylistDetail: Sendable {
+    public var playlist: RemotePlaylist
+    public var tracks: [Track]
+
+    public init(playlist: RemotePlaylist, tracks: [Track]) {
+        self.playlist = playlist
+        self.tracks = tracks
+    }
+}

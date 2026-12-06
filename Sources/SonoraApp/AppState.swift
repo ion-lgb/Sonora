@@ -11,6 +11,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 public enum SidebarDestination: Hashable, Sendable {
+    case home
     case search
     case recentlyAdded
     case albums
@@ -51,7 +52,7 @@ public final class AppState {
     public var menuBarController: MenuBarController?
 
     // Navigation & overlays
-    public var selectedDestination: SidebarDestination = .recentlyAdded
+    public var selectedDestination: SidebarDestination = .home
     public var selectedAlbum: AlbumGroup?
     public var selectedArtistName: String?
     public var showImmersiveLyrics: Bool = false
@@ -59,6 +60,20 @@ public final class AppState {
     public var showEqualizerPopover: Bool = false
     public var showQualityPopover: Bool = false
     public var searchFocusNonce: Int = 0
+
+    // Home Online Playlists (各大平台网络歌单广场)
+    public var homePlatform: String = "wy"
+    public var homeSelectedTag: String = "全部"
+    public var homePlaylists: [RemotePlaylist] = []
+    public var homePage: Int = 1
+    public var homeHasMore: Bool = false
+    public var isLoadingHomePlaylists: Bool = false
+    public var selectedRemotePlaylist: RemotePlaylist?
+    public var selectedRemotePlaylistDetail: RemotePlaylistDetail?
+    public var isLoadingRemotePlaylistDetail: Bool = false
+    private var homePlaylistCache: [String: RemotePlaylistPage] = [:]
+    private var remotePlaylistDetailCache: [String: RemotePlaylistDetail] = [:]
+    private var homeFetchGeneration: UInt64 = 0
 
     public func requestSearchFocus() {
         selectedDestination = .search
@@ -210,7 +225,134 @@ public final class AppState {
         await reloadLibraryAndPlaylists()
         _ = try? await pluginManager.loadAll()
         await refreshPluginsState()
+        if let preferredPlatform = activeLXPlatforms.first, !activeLXPlatforms.contains(homePlatform) {
+            homePlatform = preferredPlatform
+            homeSelectedTag = LXPlatformCatalogProvider.playlistTags(for: preferredPlatform).first?.value ?? ""
+        }
         menuBarController?.refreshStatusTitle()
+        await loadHomePlaylists(forceRefresh: false)
+    }
+
+    // MARK: - Home Online Playlists (歌单广场)
+
+    public var homeAvailablePlatforms: [String] {
+        activeLXPlatforms.isEmpty ? LXPlatformInfo.searchablePlatformKeys : activeLXPlatforms
+    }
+
+    public var homeTagOptions: [PlaylistTagOption] {
+        LXPlatformCatalogProvider.playlistTags(for: homePlatform)
+    }
+
+    public func selectHomePlatform(_ platform: String) {
+        let normalized = platform.lowercased()
+        guard normalized != homePlatform || homePlaylists.isEmpty else { return }
+        homePlatform = normalized
+        homeSelectedTag = LXPlatformCatalogProvider.playlistTags(for: normalized).first?.value ?? ""
+        selectedRemotePlaylist = nil
+        selectedRemotePlaylistDetail = nil
+        Task { @MainActor in
+            await loadHomePlaylists(forceRefresh: false)
+        }
+    }
+
+    public func selectHomeTag(_ tagValue: String) {
+        guard tagValue != homeSelectedTag else { return }
+        homeSelectedTag = tagValue
+        Task { @MainActor in
+            await loadHomePlaylists(forceRefresh: false)
+        }
+    }
+
+    public func loadHomePlaylists(forceRefresh: Bool = false) async {
+        let cacheKey = "\(homePlatform)::\(homeSelectedTag)"
+        if !forceRefresh, let cached = homePlaylistCache[cacheKey], !cached.playlists.isEmpty {
+            homePlaylists = cached.playlists
+            homePage = cached.page
+            homeHasMore = cached.hasMore
+            isLoadingHomePlaylists = false
+            return
+        }
+
+        homeFetchGeneration &+= 1
+        let gen = homeFetchGeneration
+        isLoadingHomePlaylists = true
+        let platform = homePlatform
+        let tag = homeSelectedTag
+
+        let pageResult = await pluginManager.fetchRemotePlaylists(platform: platform, tagValue: tag, page: 1, limit: 24)
+        guard homeFetchGeneration == gen else { return }
+        homePlaylists = pageResult.playlists
+        homePage = pageResult.page
+        homeHasMore = pageResult.hasMore
+        isLoadingHomePlaylists = false
+        if !pageResult.playlists.isEmpty {
+            homePlaylistCache[cacheKey] = pageResult
+        }
+    }
+
+    public func loadMoreHomePlaylists() async {
+        guard !isLoadingHomePlaylists, homeHasMore else { return }
+        let nextPage = homePage + 1
+        homeFetchGeneration &+= 1
+        let gen = homeFetchGeneration
+        isLoadingHomePlaylists = true
+        let platform = homePlatform
+        let tag = homeSelectedTag
+
+        let pageResult = await pluginManager.fetchRemotePlaylists(platform: platform, tagValue: tag, page: nextPage, limit: 24)
+        guard homeFetchGeneration == gen else { return }
+        let existingIds = Set(homePlaylists.map(\.id))
+        let appended = pageResult.playlists.filter { !existingIds.contains($0.id) }
+        homePlaylists.append(contentsOf: appended)
+        homePage = pageResult.page
+        homeHasMore = pageResult.hasMore && !appended.isEmpty
+        isLoadingHomePlaylists = false
+        homePlaylistCache["\(platform)::\(tag)"] = RemotePlaylistPage(
+            playlists: homePlaylists,
+            page: homePage,
+            hasMore: homeHasMore,
+            sourceKey: platform
+        )
+    }
+
+    public func openRemotePlaylist(_ playlist: RemotePlaylist) {
+        selectedRemotePlaylist = playlist
+        if let cached = remotePlaylistDetailCache[playlist.id] {
+            selectedRemotePlaylistDetail = cached
+            isLoadingRemotePlaylistDetail = false
+            return
+        }
+        selectedRemotePlaylistDetail = nil
+        isLoadingRemotePlaylistDetail = true
+        let targetId = playlist.id
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let detail = await self.pluginManager.fetchRemotePlaylistDetail(playlist: playlist, limit: 100)
+            guard self.selectedRemotePlaylist?.id == targetId else { return }
+            self.selectedRemotePlaylistDetail = detail
+            self.isLoadingRemotePlaylistDetail = false
+            if !detail.tracks.isEmpty {
+                self.remotePlaylistDetailCache[targetId] = detail
+            }
+        }
+    }
+
+    public func playRemotePlaylistImmediately(_ playlist: RemotePlaylist) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let detail: RemotePlaylistDetail
+            if let cached = self.remotePlaylistDetailCache[playlist.id], !cached.tracks.isEmpty {
+                detail = cached
+            } else {
+                detail = await self.pluginManager.fetchRemotePlaylistDetail(playlist: playlist, limit: 100)
+                if !detail.tracks.isEmpty {
+                    self.remotePlaylistDetailCache[playlist.id] = detail
+                }
+            }
+            if let first = detail.tracks.first {
+                self.play(track: first, in: detail.tracks)
+            }
+        }
     }
 
     private func refreshPluginsState() async {

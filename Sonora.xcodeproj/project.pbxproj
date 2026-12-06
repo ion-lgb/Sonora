@@ -36,6 +36,7 @@
 		4F7CBBC696DCD2C5B78DB92A /* JSZlibBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C5B009F3566D694CCC332C9 /* JSZlibBridge.swift */; };
 		5956964C830374DC1E059B22 /* LXCustomSourceRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B73B69E2EB3082317867376 /* LXCustomSourceRuntime.swift */; };
 		E12D3F49E27ABAD7B0AE69B0 /* LXPlatformCatalogProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3814A88FB964501B435B7C2 /* LXPlatformCatalogProvider.swift */; };
+		43B49BC06FA0CF34091619D5 /* LXPlaylistCatalogExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADDDAFC5BF49867F0DCA6A73 /* LXPlaylistCatalogExtension.swift */; };
 		B70450AC790DF816D5F03299 /* PluginManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A196A1C7B463207573FD3670 /* PluginManager.swift */; };
 		13A60833E5688B89A6B8749D /* SonoraJSCatalogRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291FB977CD0C2DF2F79A00B4 /* SonoraJSCatalogRuntime.swift */; };
 		EB1EBFB4FB7CD3A88AD711C2 /* SourceMetadataParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2157CCFB5C35FE07BDCE9472 /* SourceMetadataParser.swift */; };
@@ -49,6 +50,7 @@
 		184D970E71F37819BDFA833E /* VisualEffectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E116A04565B941A0EADE3A /* VisualEffectView.swift */; };
 		DABBCCE2F6B1F76E48AFE8DA /* AlbumGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4932DD6F537CA03756227FA7 /* AlbumGridView.swift */; };
 		9CD1995CF7A7BE8A970EFCAB /* ArtworkThumbView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6E824BB747D26A603030A6 /* ArtworkThumbView.swift */; };
+		E23AEA9382817B87F2106C30 /* DiscoverHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB4C47604C21EA8329ABF3C9 /* DiscoverHomeView.swift */; };
 		6ADBEBF28477D604DE5B9E9B /* EqualizerPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22AED6FF0EE5A52F59E6FF46 /* EqualizerPopoverView.swift */; };
 		ED4B4F6DBA08B8D6811771B0 /* ImmersiveLyricsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF82D540203CBE92BA88F092 /* ImmersiveLyricsView.swift */; };
 		30C60225CC2D58BD3E3E7220 /* LibraryTracksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 657A8B872E095CFF286B1092 /* LibraryTracksView.swift */; };
@@ -233,6 +235,7 @@
 		2C5B009F3566D694CCC332C9 /* JSZlibBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = JSZlibBridge.swift; path = "Sources/SonoraPlugins/JSBridge/JSZlibBridge.swift"; sourceTree = "<group>"; };
 		2B73B69E2EB3082317867376 /* LXCustomSourceRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LXCustomSourceRuntime.swift; path = "Sources/SonoraPlugins/LXCustomSourceRuntime.swift"; sourceTree = "<group>"; };
 		E3814A88FB964501B435B7C2 /* LXPlatformCatalogProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LXPlatformCatalogProvider.swift; path = "Sources/SonoraPlugins/LXPlatformCatalogProvider.swift"; sourceTree = "<group>"; };
+		ADDDAFC5BF49867F0DCA6A73 /* LXPlaylistCatalogExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LXPlaylistCatalogExtension.swift; path = "Sources/SonoraPlugins/LXPlaylistCatalogExtension.swift"; sourceTree = "<group>"; };
 		A196A1C7B463207573FD3670 /* PluginManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PluginManager.swift; path = "Sources/SonoraPlugins/PluginManager.swift"; sourceTree = "<group>"; };
 		291FB977CD0C2DF2F79A00B4 /* SonoraJSCatalogRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SonoraJSCatalogRuntime.swift; path = "Sources/SonoraPlugins/SonoraJSCatalogRuntime.swift"; sourceTree = "<group>"; };
 		2157CCFB5C35FE07BDCE9472 /* SourceMetadataParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SourceMetadataParser.swift; path = "Sources/SonoraPlugins/SourceMetadataParser.swift"; sourceTree = "<group>"; };
@@ -247,6 +250,7 @@
 		52E116A04565B941A0EADE3A /* VisualEffectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VisualEffectView.swift; path = "Sources/SonoraApp/Theme/VisualEffectView.swift"; sourceTree = "<group>"; };
 		4932DD6F537CA03756227FA7 /* AlbumGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AlbumGridView.swift; path = "Sources/SonoraApp/Views/AlbumGridView.swift"; sourceTree = "<group>"; };
 		2F6E824BB747D26A603030A6 /* ArtworkThumbView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ArtworkThumbView.swift; path = "Sources/SonoraApp/Views/ArtworkThumbView.swift"; sourceTree = "<group>"; };
+		DB4C47604C21EA8329ABF3C9 /* DiscoverHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DiscoverHomeView.swift; path = "Sources/SonoraApp/Views/DiscoverHomeView.swift"; sourceTree = "<group>"; };
 		22AED6FF0EE5A52F59E6FF46 /* EqualizerPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EqualizerPopoverView.swift; path = "Sources/SonoraApp/Views/EqualizerPopoverView.swift"; sourceTree = "<group>"; };
 		AF82D540203CBE92BA88F092 /* ImmersiveLyricsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ImmersiveLyricsView.swift; path = "Sources/SonoraApp/Views/ImmersiveLyricsView.swift"; sourceTree = "<group>"; };
 		657A8B872E095CFF286B1092 /* LibraryTracksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LibraryTracksView.swift; path = "Sources/SonoraApp/Views/LibraryTracksView.swift"; sourceTree = "<group>"; };
@@ -481,6 +485,7 @@
 				45D7D4C09A97837F1DC7E83C,
 				2B73B69E2EB3082317867376,
 				E3814A88FB964501B435B7C2,
+				ADDDAFC5BF49867F0DCA6A73,
 				A196A1C7B463207573FD3670,
 				291FB977CD0C2DF2F79A00B4,
 				2157CCFB5C35FE07BDCE9472,
@@ -537,6 +542,7 @@
 			children = (
 				4932DD6F537CA03756227FA7,
 				2F6E824BB747D26A603030A6,
+				DB4C47604C21EA8329ABF3C9,
 				22AED6FF0EE5A52F59E6FF46,
 				AF82D540203CBE92BA88F092,
 				657A8B872E095CFF286B1092,
@@ -827,6 +833,7 @@
 				4F7CBBC696DCD2C5B78DB92A,
 				5956964C830374DC1E059B22,
 				E12D3F49E27ABAD7B0AE69B0,
+				43B49BC06FA0CF34091619D5,
 				B70450AC790DF816D5F03299,
 				13A60833E5688B89A6B8749D,
 				EB1EBFB4FB7CD3A88AD711C2,
@@ -847,6 +854,7 @@
 				184D970E71F37819BDFA833E,
 				DABBCCE2F6B1F76E48AFE8DA,
 				9CD1995CF7A7BE8A970EFCAB,
+				E23AEA9382817B87F2106C30,
 				6ADBEBF28477D604DE5B9E9B,
 				ED4B4F6DBA08B8D6811771B0,
 				30C60225CC2D58BD3E3E7220,

@@ -97,6 +97,9 @@ struct MainSplitView: View {
     @ViewBuilder
     private var mainContentStage: some View {
         switch appState.selectedDestination {
+        case .home:
+            DiscoverHomeView(appState: appState)
+
         case .search:
             SearchDiscoverView(appState: appState)
 

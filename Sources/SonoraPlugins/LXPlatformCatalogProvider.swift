@@ -21,9 +21,9 @@ public enum LXPlatformInfo {
 /// Only retrieves public track metadata (title, artist, album, cover, public ID, lyrics).
 /// Audio stream URLs are resolved strictly by the user's imported LX custom source `.js` script.
 public final class LXPlatformCatalogProvider: Sendable {
-    private static let browserUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    static let browserUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-    private let session: URLSession
+    let session: URLSession
 
     public init() {
         let config = URLSessionConfiguration.ephemeral
@@ -479,7 +479,7 @@ public final class LXPlatformCatalogProvider: Sendable {
         return nil
     }
 
-    private func normalizeKugouImageURL(_ raw: String) -> String {
+    func normalizeKugouImageURL(_ raw: String) -> String {
         let sized = raw.replacingOccurrences(of: "{size}", with: "400")
         return upgradeToHTTPS(sized)
     }
@@ -839,7 +839,7 @@ public final class LXPlatformCatalogProvider: Sendable {
 
     // MARK: - Helpers
 
-    private func fetchJSONDictionary(_ request: URLRequest) async -> [String: Any]? {
+    func fetchJSONDictionary(_ request: URLRequest) async -> [String: Any]? {
         do {
             let (data, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -851,7 +851,7 @@ public final class LXPlatformCatalogProvider: Sendable {
         }
     }
 
-    private func upgradeToHTTPS(_ raw: String) -> String {
+    func upgradeToHTTPS(_ raw: String) -> String {
         if raw.hasPrefix("http://") {
             return "https://" + raw.dropFirst(7)
         }
@@ -869,7 +869,7 @@ public final class LXPlatformCatalogProvider: Sendable {
         return trimmed
     }
 
-    private func decodeHTMLEntities(_ text: String) -> String {
+    func decodeHTMLEntities(_ text: String) -> String {
         text
             .replacingOccurrences(of: "&amp;", with: "&")
             .replacingOccurrences(of: "&nbsp;", with: " ")

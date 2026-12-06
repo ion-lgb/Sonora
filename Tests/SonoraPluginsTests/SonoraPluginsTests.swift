@@ -400,4 +400,16 @@ struct SonoraPluginsTests {
         #expect(resolved.quality == .losslessFlac)
         #expect(resolved.url.path.contains("F000001n4C3p1yv0FU.flac.flac"))
     }
+
+    @Test("LXPlatformCatalogProvider exposes playlist tags and formats play counts cleanly")
+    func remotePlaylistTagsAndFormatting() {
+        for platform in ["wy", "tx", "kw", "kg", "mg"] {
+            let tags = LXPlatformCatalogProvider.playlistTags(for: platform)
+            #expect(!tags.isEmpty, "Expected playlist tags for \(platform)")
+        }
+        #expect(RemotePlaylist.formatPlayCount(0) == "")
+        #expect(RemotePlaylist.formatPlayCount(8500) == "8500")
+        #expect(RemotePlaylist.formatPlayCount(4_226_044) == "422.6万")
+        #expect(RemotePlaylist.formatPlayCount(150_000_000) == "1.5亿")
+    }
 }
