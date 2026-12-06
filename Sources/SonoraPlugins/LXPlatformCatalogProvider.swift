@@ -363,9 +363,10 @@ public final class LXPlatformCatalogProvider: Sendable {
 
         let total = Int((songData["totalCount"] as? String) ?? "") ?? results.count
         let tracks: [Track] = results.compactMap { item in
+            let id = (item["id"] as? String) ?? ""
+            let contentId = (item["contentId"] as? String) ?? ""
             let copyrightId = (item["copyrightId"] as? String) ?? ""
-            let id = (item["id"] as? String) ?? copyrightId
-            let primaryId = copyrightId.isEmpty ? id : copyrightId
+            let primaryId = !id.isEmpty ? id : (!contentId.isEmpty ? contentId : copyrightId)
             guard !primaryId.isEmpty else { return nil }
 
             let title = decodeHTMLEntities((item["name"] as? String) ?? "")
@@ -378,7 +379,9 @@ public final class LXPlatformCatalogProvider: Sendable {
             let imgURL = ((item["imgItems"] as? [[String: Any]])?.last?["img"] as? String)
                 ?? ((item["imgItems"] as? [[String: Any]])?.first?["img"] as? String)
 
-            var extra: [String: String] = ["copyrightId": primaryId, "id": id]
+            var extra: [String: String] = ["id": primaryId]
+            if !copyrightId.isEmpty { extra["copyrightId"] = copyrightId }
+            if !contentId.isEmpty { extra["contentId"] = contentId }
             if let lyricUrl = item["lyricUrl"] as? String, !lyricUrl.isEmpty {
                 extra["lyricUrl"] = lyricUrl
             }

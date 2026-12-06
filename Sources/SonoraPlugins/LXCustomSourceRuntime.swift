@@ -320,9 +320,15 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                     musicInfo["songmid"] = track.extraMetadata["songmid"] ?? songId
                     musicInfo["id"] = track.extraMetadata["numericId"] ?? songId
                 case "mg":
-                    musicInfo["copyrightId"] = track.extraMetadata["copyrightId"] ?? songId
-                    musicInfo["songmid"] = track.extraMetadata["copyrightId"] ?? songId
-                    musicInfo["id"] = track.extraMetadata["id"] ?? songId
+                    let mgId = track.extraMetadata["id"] ?? songId
+                    musicInfo["songmid"] = mgId
+                    musicInfo["id"] = mgId
+                    if let cid = track.extraMetadata["copyrightId"] {
+                        musicInfo["copyrightId"] = cid
+                    }
+                    if let contentId = track.extraMetadata["contentId"] {
+                        musicInfo["contentId"] = contentId
+                    }
                 default:
                     musicInfo["id"] = songId
                     musicInfo["songmid"] = songId

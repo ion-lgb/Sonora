@@ -191,9 +191,12 @@ public enum AudioQuality: String, Codable, Sendable, CaseIterable, Hashable, Com
             ordered.append(preferred)
         }
         let lower = deduped.filter { $0.rank < preferred.rank }.sorted(by: >)
-        let higher = deduped.filter { $0.rank > preferred.rank }.sorted(by: <)
         ordered.append(contentsOf: lower)
-        ordered.append(contentsOf: higher)
+        // Only fall back upward if neither preferred nor any lower tier exists in `available`
+        if ordered.isEmpty {
+            let higher = deduped.filter { $0.rank > preferred.rank }.sorted(by: <)
+            ordered.append(contentsOf: higher)
+        }
         return ordered
     }
 }

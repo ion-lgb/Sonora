@@ -225,6 +225,7 @@ sonora_decoder_t *sonora_decoder_open(
         av_dict_set(&opts, "reconnect_streamed", "1", 0);
         av_dict_set(&opts, "reconnect_delay_max", "5", 0);
         av_dict_set(&opts, "timeout", "15000000", 0);
+        av_dict_set(&opts, "user_agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", 0);
         if (headers_crlf && headers_crlf[0] != '\0') {
             av_dict_set(&opts, "headers", headers_crlf, 0);
         }

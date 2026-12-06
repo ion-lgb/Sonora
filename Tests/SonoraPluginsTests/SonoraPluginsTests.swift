@@ -298,7 +298,8 @@ struct SonoraPluginsTests {
           sources: {
             tx: { name: 'tx', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'flac24bit', 'hires', 'atmos', 'atmos_plus', 'master'] },
             kg: { name: 'kg', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'hires', 'master'] },
-            wy: { name: 'wy', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'] }
+            wy: { name: 'wy', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'] },
+            mg: { name: 'mg', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'hires'] }
           }
         });
         """
@@ -308,6 +309,18 @@ struct SonoraPluginsTests {
         let txCap = try #require(caps.first(where: { $0.sourceKey == "tx" }))
         #expect(txCap.displayName == "QQ 音乐")
         #expect(txCap.qualities == [.standard128, .high320, .losslessFlac, .hiRes24Bit, .hiRes, .atmos, .atmosPlus, .master])
+
+        let mgTrack = Track(
+            id: "remote:mg:2261",
+            title: "以父之名",
+            artist: "周杰伦",
+            sourceKind: .remotePlugin,
+            sourceKey: "mg",
+            remoteId: "2261",
+            extraMetadata: ["id": "2261", "copyrightId": "60054701921", "contentId": "600902000006889374"]
+        )
+        let mgStream = try await runtime.resolveStream(for: mgTrack, preferredQuality: .losslessFlac, allowFallback: false)
+        #expect(mgStream.url.absoluteString == "https://stream.example.com/mg/2261/flac")
 
         let txTrack = Track(
             id: "remote:tx:0039MnYb0qxYhV",
