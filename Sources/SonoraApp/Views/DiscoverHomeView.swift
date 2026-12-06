@@ -25,11 +25,11 @@ struct DiscoverHomeView: View {
             ?? appState.installedPlugins.first(where: { $0.kind == .lxCustomSource && $0.isEnabled })
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 12) {
                 // Header: Bold "主页" + Compact Source Status Pill + Refresh
                 HStack(alignment: .center, spacing: 12) {
                     Text("主页")
-                        .font(.system(size: 30, weight: .bold))
+                        .font(.system(size: 28, weight: .bold))
 
                     if appState.isLoadingHomePlaylists {
                         ProgressView()
@@ -218,7 +218,7 @@ struct DiscoverHomeView: View {
                 }
             }
             .padding(.horizontal, 26)
-            .padding(.top, 18)
+            .padding(.top, 20)
             .padding(.bottom, 24)
         }
         .contentMargins(.bottom, 96, for: .scrollContent)
@@ -236,7 +236,7 @@ struct DiscoverHomeView: View {
         let tracks = appState.selectedRemotePlaylistDetail?.tracks ?? []
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 16) {
                 // Back bar
                 HStack(spacing: 12) {
                     Button {
@@ -379,7 +379,7 @@ struct DiscoverHomeView: View {
                 }
             }
             .padding(.horizontal, 26)
-            .padding(.top, 18)
+            .padding(.top, 16)
             .padding(.bottom, 24)
         }
         .contentMargins(.bottom, 96, for: .scrollContent)

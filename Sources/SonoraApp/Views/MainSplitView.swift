@@ -18,9 +18,10 @@ struct MainSplitView: View {
                         .navigationSplitViewColumnWidth(min: 204, ideal: 224, max: 268)
                 } detail: {
                     ZStack(alignment: .bottom) {
-                        // Full-bleed scrolling content stage (scrolls cleanly underneath the floating Liquid Glass player pill)
+                        // Full-bleed scrolling content stage (extends cleanly to top edge and scrolls underneath bottom glass pill)
                         mainContentStage
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .ignoresSafeArea(.container, edges: .top)
                             .background(stageBackground.ignoresSafeArea())
 
                         // Floating Liquid Glass Queue Drawer (top-right card hovering above the player pill)
@@ -164,7 +165,8 @@ struct MainSplitView: View {
                     Text("艺人 (\(artists.count))")
                         .font(.headline)
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.top, 20)
+                        .padding(.bottom, 10)
 
                     ForEach(artists, id: \.name) { entry in
                         let selected = entry.name == activeArtist

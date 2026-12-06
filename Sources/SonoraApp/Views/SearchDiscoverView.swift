@@ -13,11 +13,11 @@ struct SearchDiscoverView: View {
             ?? appState.installedPlugins.first(where: { $0.kind == .lxCustomSource && $0.isEnabled })
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 // Header: Bold Apple Music title + compact Liquid Glass source pill
                 HStack(alignment: .center, spacing: 12) {
                     Text("搜索")
-                        .font(.system(size: 30, weight: .bold))
+                        .font(.system(size: 28, weight: .bold))
 
                     if appState.isSearchingRemote {
                         ProgressView()
@@ -212,7 +212,7 @@ struct SearchDiscoverView: View {
                 }
             }
             .padding(.horizontal, 26)
-            .padding(.top, 18)
+            .padding(.top, 20)
             .padding(.bottom, 24)
         }
         .contentMargins(.bottom, 96, for: .scrollContent)
