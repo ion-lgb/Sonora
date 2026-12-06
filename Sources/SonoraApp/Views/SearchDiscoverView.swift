@@ -1,4 +1,5 @@
 import SonoraCore
+import SonoraPlugins
 import SwiftUI
 
 struct SearchDiscoverView: View {
@@ -14,7 +15,7 @@ struct SearchDiscoverView: View {
                     Spacer()
                     if appState.isSearchingRemote {
                         ProgressView().controlSize(.small)
-                        Text("正在检索已启用的音乐源...")
+                        Text("正在检索在线音乐平台...")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -24,15 +25,24 @@ struct SearchDiscoverView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("搜索本地曲库或已导入的在线目录插件...", text: $appState.searchQuery)
+                    TextField("搜索歌曲、歌手或专辑（回车立即全网检索）...", text: $appState.searchQuery)
                         .textFieldStyle(.plain)
                         .font(.system(size: 15))
                         .onSubmit {
-                            Task { await appState.performSearch() }
+                            appState.scheduleSearch(immediate: true)
                         }
                     if !appState.searchQuery.isEmpty {
+                        Button {
+                            appState.searchQuery = ""
+                            appState.scheduleSearch(immediate: true)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+
                         Button("搜索") {
-                            Task { await appState.performSearch() }
+                            appState.scheduleSearch(immediate: true)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(appState.themeManager.accentColor)
@@ -50,28 +60,37 @@ struct SearchDiscoverView: View {
                         .strokeBorder(appState.themeManager.subtleStroke, lineWidth: 0.8)
                 )
 
-                // Source filter pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        filterPill(id: "all", title: "全部结果")
-                        filterPill(id: "local", title: "本地资料库 (\(appState.localSearchResults.count))")
-                        ForEach(appState.remoteSearchPages, id: \.sourceName) { page in
-                            filterPill(id: "remote:\(page.sourceName)", title: "\(page.sourceName) (\(page.tracks.count))")
+                // Active LX Source status banner
+                let activeLX = appState.installedPlugins.first(where: { $0.kind == .lxCustomSource && $0.isEnabled && $0.isPrimaryStreamSource })
+                    ?? appState.installedPlugins.first(where: { $0.kind == .lxCustomSource && $0.isEnabled })
+
+                if let activeLX {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("已关联播放音源：\(activeLX.metadata.name)")
+                                .font(.subheadline.weight(.semibold))
+                            let names = appState.activeLXPlatforms.map { LXPlatformInfo.displayName(for: $0) }
+                            Text("可搜索平台：\(names.isEmpty ? "请检查音源配置" : names.joined(separator: " · "))（点击顶部音质徽章或曲目右键可切换该源支持的全部音质）")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
+                        Spacer()
                     }
-                }
-
-                let hasCatalogPlugins = appState.installedPlugins.contains { $0.kind == .sonoraCatalog && $0.isEnabled }
-                let hasLXPlugins = appState.installedPlugins.contains { $0.kind == .lxCustomSource && $0.isEnabled }
-
-                if !hasCatalogPlugins || !hasLXPlugins {
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.green.opacity(0.09))
+                    )
+                } else {
                     HStack(spacing: 12) {
                         Image(systemName: "info.circle.fill")
                             .foregroundStyle(appState.themeManager.accentColor)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("配置第三方在线音乐源")
+                            Text("尚未启用在线音乐源")
                                 .font(.subheadline.weight(.semibold))
-                            Text("导入目录源插件可在线搜索歌曲，导入 LX 自定义源 (.js) 后即可解析在线无损音频流并自由切换音质。")
+                            Text("导入并启用 LX 自定义源 (.js) 后，即可直接在线搜索网易云 / QQ / 酷我 / 酷狗 / 咪咕歌曲并畅听多音质无损流。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -89,6 +108,27 @@ struct SearchDiscoverView: View {
                     )
                 }
 
+                // Platform & Result Filter Pills
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        filterPill(id: "all", title: "全部平台")
+                        filterPill(id: "local", title: "本地资料库 (\(appState.localSearchResults.count))")
+                        ForEach(appState.activeLXPlatforms, id: \.self) { platformKey in
+                            let name = LXPlatformInfo.displayName(for: platformKey)
+                            let count = appState.remoteSearchPages
+                                .first(where: { $0.tracks.first?.sourceKey == platformKey })?.tracks.count
+                            let label = count.map { "\(name) (\($0))" } ?? name
+                            filterPill(id: "platform:\(platformKey)", title: label)
+                        }
+                        ForEach(appState.remoteSearchPages, id: \.sourceName) { page in
+                            let firstKey = page.tracks.first?.sourceKey ?? ""
+                            if !appState.activeLXPlatforms.contains(firstKey) {
+                                filterPill(id: "remote:\(page.sourceName)", title: "\(page.sourceName) (\(page.tracks.count))")
+                            }
+                        }
+                    }
+                }
+
                 // Local Search Section
                 if (selectedTab == "all" || selectedTab == "local") && !appState.localSearchResults.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
@@ -98,36 +138,61 @@ struct SearchDiscoverView: View {
                     }
                 }
 
-                // Remote Catalog Sections
-                ForEach(appState.remoteSearchPages, id: \.sourceName) { page in
-                    if selectedTab == "all" || selectedTab == "remote:\(page.sourceName)" {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(page.sourceName)
-                                    .font(.title3.weight(.semibold))
-                                Text("右键歌曲或点击顶部胶囊徽章可自由切换源支持的音质")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if page.tracks.isEmpty {
-                                Text("该目录源未返回匹配结果")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                TrackTableListView(
-                                    appState: appState,
-                                    tracks: page.tracks,
-                                    showAlbumColumn: true,
-                                    showSourceBadge: true
-                                )
-                            }
-                        }
+                // Remote Platform Results
+                let filteredPages = appState.remoteSearchPages.filter { page in
+                    if selectedTab == "all" { return true }
+                    if selectedTab == "local" { return false }
+                    if selectedTab.hasPrefix("platform:") {
+                        let key = String(selectedTab.dropFirst("platform:".count))
+                        return page.tracks.first?.sourceKey == key
                     }
+                    return selectedTab == "remote:\(page.sourceName)"
+                }
+
+                ForEach(filteredPages, id: \.sourceName) { page in
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(page.sourceName)
+                                .font(.title3.weight(.semibold))
+                            Text("共 \(page.tracks.count) 首")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("右键歌曲或点击顶部胶囊徽章可切换源支持的音质")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        TrackTableListView(
+                            appState: appState,
+                            tracks: page.tracks,
+                            showAlbumColumn: true,
+                            showSourceBadge: true
+                        )
+                    }
+                }
+
+                // Empty State when user searched something and got 0 hits
+                if !appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                    !appState.isSearchingRemote &&
+                    appState.localSearchResults.isEmpty &&
+                    filteredPages.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 36))
+                            .foregroundStyle(.secondary.opacity(0.6))
+                        Text("未找到与“\(appState.searchQuery)”匹配的歌曲")
+                            .font(.headline)
+                        Text("可尝试更换关键词，或切换“全部平台”重新检索。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
                 }
             }
             .padding(24)
         }
-        .task(id: appState.searchQuery) {
+        .task {
             if appState.localSearchResults.isEmpty && appState.searchQuery.isEmpty {
                 appState.localSearchResults = appState.allTracks
             }
@@ -139,6 +204,17 @@ struct SearchDiscoverView: View {
         let active = selectedTab == id
         Button {
             selectedTab = id
+            if id.hasPrefix("platform:") {
+                appState.selectedSearchPlatform = String(id.dropFirst("platform:".count))
+                if !appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    appState.scheduleSearch(immediate: true)
+                }
+            } else if id == "all" {
+                appState.selectedSearchPlatform = nil
+                if !appState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    appState.scheduleSearch(immediate: true)
+                }
+            }
         } label: {
             Text(title)
                 .font(.system(size: 12.5, weight: .semibold))

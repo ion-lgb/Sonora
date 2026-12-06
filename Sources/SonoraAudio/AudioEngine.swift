@@ -516,7 +516,7 @@ public final class AudioEngine: @unchecked Sendable {
 
     private func openDecoderOffThread(stream: ResolvedAudioStream, targetSampleRate: Int) async throws -> FFmpegDecoder {
         try await withCheckedThrowingContinuation { continuation in
-            decodeQueue.async {
+            DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     let dec = try FFmpegDecoder(
                         url: stream.url,

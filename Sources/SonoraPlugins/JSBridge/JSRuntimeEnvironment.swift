@@ -84,13 +84,20 @@ final class JSRuntimeEnvironment: @unchecked Sendable {
         context.setObject(unsafeBitCast(atobFn, to: AnyObject.self), forKeyedSubscript: "atob" as NSString)
         context.setObject(unsafeBitCast(btoaFn, to: AnyObject.self), forKeyedSubscript: "btoa" as NSString)
 
-        // Pure JS polyfills: console formatter, setInterval/clearInterval, TextEncoder/TextDecoder, URLSearchParams
+        // Pure JS polyfills: safe console formatter, TextEncoder/TextDecoder, URLSearchParams
         context.evaluateScript("""
+        const __sonoraFormatArg = (a) => {
+            if (a instanceof Error) return a.stack || (a.name + ': ' + a.message);
+            if (a && typeof a === 'object') {
+                try { return JSON.stringify(a); } catch (_) { return String(a); }
+            }
+            return String(a);
+        };
         globalThis.console = {
-            log: function(...args) { __sonoraNativeLog('info', args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')); },
-            info: function(...args) { __sonoraNativeLog('info', args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')); },
-            warn: function(...args) { __sonoraNativeLog('warn', args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')); },
-            error: function(...args) { __sonoraNativeLog('error', args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')); }
+            log: function(...args) { __sonoraNativeLog('info', args.map(__sonoraFormatArg).join(' ')); },
+            info: function(...args) { __sonoraNativeLog('info', args.map(__sonoraFormatArg).join(' ')); },
+            warn: function(...args) { __sonoraNativeLog('warn', args.map(__sonoraFormatArg).join(' ')); },
+            error: function(...args) { __sonoraNativeLog('error', args.map(__sonoraFormatArg).join(' ')); }
         };
 
         globalThis.TextEncoder = class TextEncoder {

@@ -197,12 +197,18 @@ private struct TrackRowView: View {
                     .frame(width: 210, alignment: .leading)
             }
 
-            // Quality Badge
+            // Quality Badge (reflects active third-party source's best supported quality for remote tracks)
+            let remoteQualities = track.isRemote ? appState.availableQualitiesSync(for: track) : track.availableQualities
+            let bestQuality = remoteQualities.max()
+            let badgeText = track.isRemote ? (bestQuality?.shortBadge ?? track.sourceKey.uppercased()) : track.primaryQualityBadge
+            let badgeLossless = track.formatInfo.isLossless || remoteQualities.contains(where: \.isLossless)
+            let badgeHiRes = track.formatInfo.isHiRes || remoteQualities.contains(where: \.isHiRes)
+
             HStack(spacing: 6) {
                 QualityBadgePill(
-                    label: track.primaryQualityBadge,
-                    isLossless: track.formatInfo.isLossless || track.availableQualities.contains(where: \.isLossless),
-                    isHiRes: track.formatInfo.isHiRes || track.availableQualities.contains(where: \.isHiRes),
+                    label: badgeText,
+                    isLossless: badgeLossless,
+                    isHiRes: badgeHiRes,
                     accent: appState.themeManager.accentColor
                 )
             }

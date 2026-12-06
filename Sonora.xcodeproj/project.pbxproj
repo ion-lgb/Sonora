@@ -35,6 +35,7 @@
 		9BE60AD0479A7CA314CF3FEA /* JSRuntimeEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB3ACAE52C647CA0AD649219 /* JSRuntimeEnvironment.swift */; };
 		4F7CBBC696DCD2C5B78DB92A /* JSZlibBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C5B009F3566D694CCC332C9 /* JSZlibBridge.swift */; };
 		5956964C830374DC1E059B22 /* LXCustomSourceRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B73B69E2EB3082317867376 /* LXCustomSourceRuntime.swift */; };
+		E12D3F49E27ABAD7B0AE69B0 /* LXPlatformCatalogProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3814A88FB964501B435B7C2 /* LXPlatformCatalogProvider.swift */; };
 		B70450AC790DF816D5F03299 /* PluginManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A196A1C7B463207573FD3670 /* PluginManager.swift */; };
 		13A60833E5688B89A6B8749D /* SonoraJSCatalogRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291FB977CD0C2DF2F79A00B4 /* SonoraJSCatalogRuntime.swift */; };
 		EB1EBFB4FB7CD3A88AD711C2 /* SourceMetadataParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2157CCFB5C35FE07BDCE9472 /* SourceMetadataParser.swift */; };
@@ -231,6 +232,7 @@
 		FB3ACAE52C647CA0AD649219 /* JSRuntimeEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = JSRuntimeEnvironment.swift; path = "Sources/SonoraPlugins/JSBridge/JSRuntimeEnvironment.swift"; sourceTree = "<group>"; };
 		2C5B009F3566D694CCC332C9 /* JSZlibBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = JSZlibBridge.swift; path = "Sources/SonoraPlugins/JSBridge/JSZlibBridge.swift"; sourceTree = "<group>"; };
 		2B73B69E2EB3082317867376 /* LXCustomSourceRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LXCustomSourceRuntime.swift; path = "Sources/SonoraPlugins/LXCustomSourceRuntime.swift"; sourceTree = "<group>"; };
+		E3814A88FB964501B435B7C2 /* LXPlatformCatalogProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LXPlatformCatalogProvider.swift; path = "Sources/SonoraPlugins/LXPlatformCatalogProvider.swift"; sourceTree = "<group>"; };
 		A196A1C7B463207573FD3670 /* PluginManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PluginManager.swift; path = "Sources/SonoraPlugins/PluginManager.swift"; sourceTree = "<group>"; };
 		291FB977CD0C2DF2F79A00B4 /* SonoraJSCatalogRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SonoraJSCatalogRuntime.swift; path = "Sources/SonoraPlugins/SonoraJSCatalogRuntime.swift"; sourceTree = "<group>"; };
 		2157CCFB5C35FE07BDCE9472 /* SourceMetadataParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SourceMetadataParser.swift; path = "Sources/SonoraPlugins/SourceMetadataParser.swift"; sourceTree = "<group>"; };
@@ -478,6 +480,7 @@
 			children = (
 				45D7D4C09A97837F1DC7E83C,
 				2B73B69E2EB3082317867376,
+				E3814A88FB964501B435B7C2,
 				A196A1C7B463207573FD3670,
 				291FB977CD0C2DF2F79A00B4,
 				2157CCFB5C35FE07BDCE9472,
@@ -823,6 +826,7 @@
 				9BE60AD0479A7CA314CF3FEA,
 				4F7CBBC696DCD2C5B78DB92A,
 				5956964C830374DC1E059B22,
+				E12D3F49E27ABAD7B0AE69B0,
 				B70450AC790DF816D5F03299,
 				13A60833E5688B89A6B8749D,
 				EB1EBFB4FB7CD3A88AD711C2,

@@ -205,7 +205,7 @@ struct SonoraPluginsTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let store = try SQLiteStore(databaseURL: dir.appendingPathComponent("db.sqlite"))
-        let manager = try PluginManager(store: store, pluginsDirectory: dir.appendingPathComponent("Plugins"))
+        let manager = try PluginManager(store: store, pluginsDirectory: dir.appendingPathComponent("Plugins"), enableBuiltInLXCatalog: false)
 
         let catalogScript = """
         /**
@@ -262,7 +262,7 @@ struct SonoraPluginsTests {
         #expect(lxRec.isPrimaryStreamSource == true)
 
         // Reload in a fresh PluginManager backed by same SQLiteStore
-        let reloadedManager = try PluginManager(store: store, pluginsDirectory: dir.appendingPathComponent("Plugins"))
+        let reloadedManager = try PluginManager(store: store, pluginsDirectory: dir.appendingPathComponent("Plugins"), enableBuiltInLXCatalog: false)
         let loadedRecords = try await reloadedManager.loadAll()
         #expect(loadedRecords.count == 2)
 
@@ -279,5 +279,67 @@ struct SonoraPluginsTests {
 
         let lyric = await reloadedManager.fetchLyric(for: firstTrack)
         #expect(lyric?.lrc == "[00:00.00]Sky Live")
+    }
+
+    @Test("LXCustomSourceRuntime preserves hires/atmos/atmos_plus/master tiers and platform musicInfo IDs")
+    func lxExtendedQualitiesAndPlatformIDs() async throws {
+        let script = """
+        /**
+         * @name Extended Qualities LX Source
+         * @version 9.0.1
+         */
+        const { EVENT_NAMES, on, send } = globalThis.lx;
+        on(EVENT_NAMES.request, ({ source, action, info }) => {
+          const m = info.musicInfo || {};
+          const songId = m.hash ?? m.songmid ?? m.id;
+          return Promise.resolve(`https://stream.example.com/${source}/${songId}/${info.type}`);
+        });
+        send(EVENT_NAMES.inited, {
+          sources: {
+            tx: { name: 'tx', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'flac24bit', 'hires', 'atmos', 'atmos_plus', 'master'] },
+            kg: { name: 'kg', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'hires', 'master'] },
+            wy: { name: 'wy', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'hires', 'atmos', 'master'] }
+          }
+        });
+        """
+
+        let runtime = LXCustomSourceRuntime(id: "lx-ext", script: script)
+        let caps = try await runtime.load()
+        let txCap = try #require(caps.first(where: { $0.sourceKey == "tx" }))
+        #expect(txCap.displayName == "QQ 音乐")
+        #expect(txCap.qualities == [.standard128, .high320, .losslessFlac, .hiRes24Bit, .hiRes, .atmos, .atmosPlus, .master])
+
+        let txTrack = Track(
+            id: "remote:tx:0039MnYb0qxYhV",
+            title: "晴天",
+            artist: "周杰伦",
+            sourceKind: .remotePlugin,
+            sourceKey: "tx",
+            remoteId: "0039MnYb0qxYhV",
+            extraMetadata: ["songmid": "0039MnYb0qxYhV", "numericId": "97773"]
+        )
+        let txStream = try await runtime.resolveStream(for: txTrack, preferredQuality: .atmosPlus, allowFallback: false)
+        #expect(txStream.url.absoluteString == "https://stream.example.com/tx/0039MnYb0qxYhV/atmos_plus")
+
+        let kgTrack = Track(
+            id: "remote:kg:abc123hash",
+            title: "晴天",
+            sourceKind: .remotePlugin,
+            sourceKey: "kg",
+            remoteId: "abc123hash",
+            extraMetadata: ["hash": "abc123hash"]
+        )
+        let kgStream = try await runtime.resolveStream(for: kgTrack, preferredQuality: .master, allowFallback: false)
+        #expect(kgStream.url.absoluteString == "https://stream.example.com/kg/abc123hash/master")
+
+        let wyTrack = Track(
+            id: "remote:wy:186016",
+            title: "晴天",
+            sourceKind: .remotePlugin,
+            sourceKey: "wy",
+            remoteId: "186016"
+        )
+        let wyStream = try await runtime.resolveStream(for: wyTrack, preferredQuality: .hiRes, allowFallback: false)
+        #expect(wyStream.url.absoluteString == "https://stream.example.com/wy/186016/hires")
     }
 }

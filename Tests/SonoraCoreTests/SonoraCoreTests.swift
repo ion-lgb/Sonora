@@ -7,16 +7,27 @@ struct SonoraCoreTests {
     @Test("AudioQuality LX key parsing and ranking")
     func qualityMappingAndRanking() {
         #expect(AudioQuality(lxKey: "128k") == .standard128)
+        #expect(AudioQuality(lxKey: "256k") == .medium256)
         #expect(AudioQuality(lxKey: "320K") == .high320)
         #expect(AudioQuality(lxKey: "flac") == .losslessFlac)
         #expect(AudioQuality(lxKey: "flac24bit") == .hiRes24Bit)
-        #expect(AudioQuality(lxKey: "hires") == .hiRes24Bit)
+        #expect(AudioQuality(lxKey: "hires") == .hiRes)
+        #expect(AudioQuality(lxKey: "atmos") == .atmos)
+        #expect(AudioQuality(lxKey: "atmos_plus") == .atmosPlus)
+        #expect(AudioQuality(lxKey: "master") == .master)
         #expect(AudioQuality(lxKey: "dsd") == .dsd)
         #expect(AudioQuality(lxKey: "unknown") == nil)
+
+        #expect(AudioQuality.hiRes.lxKey == "hires")
+        #expect(AudioQuality.hiRes24Bit.lxKey == "flac24bit")
+        #expect(AudioQuality.atmosPlus.lxKey == "atmos_plus")
+        #expect(AudioQuality.master.lxKey == "master")
 
         #expect(AudioQuality.standard128 < AudioQuality.high320)
         #expect(AudioQuality.high320 < AudioQuality.losslessFlac)
         #expect(AudioQuality.losslessFlac < AudioQuality.hiRes24Bit)
+        #expect(AudioQuality.hiRes24Bit < AudioQuality.hiRes)
+        #expect(AudioQuality.hiRes < AudioQuality.master)
     }
 
     @Test("Fallback sequence respects allowFallback and available qualities")

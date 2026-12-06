@@ -73,7 +73,7 @@ struct PluginManagerView: View {
                                     }
                                 )
                             ) {
-                                ForEach([AudioQuality.hiRes24Bit, .losslessFlac, .high320, .standard128], id: \.self) { q in
+                                ForEach(AudioQuality.selectableOnlineTiers, id: \.self) { q in
                                     Text(q.displayName).tag(q)
                                 }
                             }

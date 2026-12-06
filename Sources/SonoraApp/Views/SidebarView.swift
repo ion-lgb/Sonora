@@ -18,18 +18,18 @@ struct SidebarView: View {
                     .font(.system(size: 13))
                     .onSubmit {
                         appState.selectedDestination = .search
-                        Task { await appState.performSearch() }
+                        appState.scheduleSearch(immediate: true)
                     }
                     .onChange(of: appState.searchQuery) { _, newValue in
                         if !newValue.trimmingCharacters(in: .whitespaces).isEmpty {
                             appState.selectedDestination = .search
-                            Task { await appState.performSearch() }
+                            appState.scheduleSearch(immediate: false)
                         }
                     }
                 if !appState.searchQuery.isEmpty {
                     Button {
                         appState.searchQuery = ""
-                        Task { await appState.performSearch() }
+                        appState.scheduleSearch(immediate: true)
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 11))

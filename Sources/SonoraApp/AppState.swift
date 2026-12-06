@@ -70,6 +70,8 @@ public final class AppState {
 
     // Search & Plugins
     public var searchQuery: String = ""
+    public var selectedSearchPlatform: String? = nil
+    public var activeLXPlatforms: [String] = []
     public var localSearchResults: [Track] = []
     public var remoteSearchPages: [SearchResultPage] = []
     public var isSearchingRemote: Bool = false
@@ -130,6 +132,7 @@ public final class AppState {
 
     private var artworkMemoryCache: [String: NSImage] = [:]
     private var playGeneration: UInt64 = 0
+    private var searchTask: Task<Void, Never>?
     private var lastNowPlayingPushTime: CFAbsoluteTime = 0
     private var lastNowPlayingState: PlaybackState = .stopped
     private var didBootstrap = false
@@ -199,8 +202,13 @@ public final class AppState {
 
         await reloadLibraryAndPlaylists()
         _ = try? await pluginManager.loadAll()
-        installedPlugins = await pluginManager.allRecords()
+        await refreshPluginsState()
         menuBarController?.refreshStatusTitle()
+    }
+
+    private func refreshPluginsState() async {
+        installedPlugins = await pluginManager.allRecords()
+        activeLXPlatforms = await pluginManager.activeLXPlatformKeys()
     }
 
     // MARK: - Computed Library Views
@@ -359,16 +367,38 @@ public final class AppState {
 
     // MARK: - Search & Plugins
 
+    public func scheduleSearch(immediate: Bool = false) {
+        searchTask?.cancel()
+        searchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if !immediate {
+                try? await Task.sleep(for: .milliseconds(320))
+            }
+            guard !Task.isCancelled else { return }
+            await self.performSearch()
+        }
+    }
+
     public func performSearch() async {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty {
             localSearchResults = allTracks
             remoteSearchPages = []
+            isSearchingRemote = false
             return
         }
         localSearchResults = (try? await store.searchTracks(query: q)) ?? []
         isSearchingRemote = true
-        remoteSearchPages = await pluginManager.searchAllCatalogs(query: q, page: 1, limit: 30)
+        let pages = await pluginManager.searchAllCatalogs(
+            query: q,
+            platformFilter: selectedSearchPlatform,
+            page: 1,
+            limit: 25
+        )
+        guard !Task.isCancelled, searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) == q else {
+            return
+        }
+        remoteSearchPages = pages
         isSearchingRemote = false
     }
 
@@ -394,7 +424,7 @@ public final class AppState {
         pluginErrorBanner = nil
         do {
             let record = try await pluginManager.installPlugin(from: url)
-            installedPlugins = await pluginManager.allRecords()
+            await refreshPluginsState()
             selectedPluginLogs = await pluginManager.logs(for: record.id)
             if let err = record.lastError {
                 pluginErrorBanner = err
@@ -418,28 +448,28 @@ public final class AppState {
             try? await pluginManager.installSamplePlugins(from: dir)
             break
         }
-        installedPlugins = await pluginManager.allRecords()
+        await refreshPluginsState()
     }
 
     public func setPluginEnabled(id: String, enabled: Bool) async {
         try? await pluginManager.setPluginEnabled(id: id, enabled: enabled)
-        installedPlugins = await pluginManager.allRecords()
+        await refreshPluginsState()
     }
 
     public func setPrimaryStreamSource(id: String) async {
         try? await pluginManager.setPrimaryStreamSource(id: id)
-        installedPlugins = await pluginManager.allRecords()
+        await refreshPluginsState()
     }
 
     public func reloadPlugin(id: String) async {
         try? await pluginManager.reloadPlugin(id: id)
-        installedPlugins = await pluginManager.allRecords()
+        await refreshPluginsState()
         selectedPluginLogs = await pluginManager.logs(for: id)
     }
 
     public func removePlugin(id: String) async {
         try? await pluginManager.removePlugin(id: id)
-        installedPlugins = await pluginManager.allRecords()
+        await refreshPluginsState()
     }
 
     public func refreshPluginLogs(id: String) async {
@@ -685,7 +715,7 @@ public final class AppState {
                 let resolved: ResolvedAudioStream
                 if track.isRemote {
                     let targetQ = requestedQuality ?? self.qualityPreference.preferredQuality
-                    let allowFallback = (requestedQuality == nil) ? self.qualityPreference.allowAutomaticFallback : self.qualityPreference.allowAutomaticFallback
+                    let allowFallback = (requestedQuality == nil) ? self.qualityPreference.allowAutomaticFallback : false
                     resolved = try await self.pluginManager.resolveStream(
                         for: track,
                         preferredQuality: targetQ,

@@ -9,9 +9,12 @@ public actor PluginManager {
     private var records: [InstalledPluginRecord] = []
     private var lxRuntimes: [String: LXCustomSourceRuntime] = [:]
     private var catalogRuntimes: [String: SonoraJSCatalogRuntime] = [:]
+    private let lxCatalogProvider = LXPlatformCatalogProvider()
+    private let enableBuiltInLXCatalog: Bool
 
-    public init(store: SQLiteStore, pluginsDirectory: URL? = nil) throws {
+    public init(store: SQLiteStore, pluginsDirectory: URL? = nil, enableBuiltInLXCatalog: Bool = true) throws {
         self.store = store
+        self.enableBuiltInLXCatalog = enableBuiltInLXCatalog
         if let pluginsDirectory {
             self.pluginsDirectory = pluginsDirectory
         } else {
@@ -27,6 +30,7 @@ public actor PluginManager {
         for idx in records.indices {
             if records[idx].isEnabled {
                 await activateRuntime(at: idx)
+                try? await store.savePlugin(records[idx])
             }
         }
         return records
@@ -171,12 +175,45 @@ public actor PluginManager {
             .compactMap { catalogRuntimes[$0.id] }
     }
 
-    public func searchAllCatalogs(query: String, page: Int = 1, limit: Int = 30) async -> [SearchResultPage] {
-        let providers = enabledCatalogProviders()
-        guard !providers.isEmpty else { return [] }
+    /// Returns deduplicated searchable platform keys backed by currently enabled LX custom sources.
+    public func activeLXPlatformKeys() -> [String] {
+        var keys: [String] = []
+        var seen = Set<String>()
+        let lxRecords = records
+            .filter { $0.kind == .lxCustomSource && $0.isEnabled }
+            .sorted { $0.isPrimaryStreamSource && !$1.isPrimaryStreamSource }
 
-        return await withTaskGroup(of: SearchResultPage?.self) { group in
-            for provider in providers {
+        for rec in lxRecords {
+            for cap in rec.capabilities {
+                let key = cap.sourceKey.lowercased()
+                if LXPlatformInfo.searchablePlatformKeys.contains(key) && seen.insert(key).inserted {
+                    keys.append(key)
+                }
+            }
+        }
+        // Sort in preferred order wy, kw, kg, tx, mg
+        let order = Dictionary(uniqueKeysWithValues: LXPlatformInfo.searchablePlatformKeys.enumerated().map { ($0.element, $0.offset) })
+        return keys.sorted { (order[$0] ?? 99) < (order[$1] ?? 99) }
+    }
+
+    public func searchAllCatalogs(
+        query: String,
+        platformFilter: String? = nil,
+        page: Int = 1,
+        limit: Int = 25
+    ) async -> [SearchResultPage] {
+        let providers = enabledCatalogProviders()
+        let lxPlatforms: [String]
+        if !enableBuiltInLXCatalog {
+            lxPlatforms = []
+        } else if let filter = platformFilter?.lowercased(), !filter.isEmpty {
+            lxPlatforms = LXPlatformInfo.searchablePlatformKeys.contains(filter) ? [filter] : []
+        } else {
+            lxPlatforms = activeLXPlatformKeys()
+        }
+
+        async let customPages: [SearchResultPage] = withTaskGroup(of: SearchResultPage?.self) { group in
+            for provider in providers where platformFilter == nil {
                 group.addTask {
                     try? await provider.search(query: query, page: page, limit: limit)
                 }
@@ -189,6 +226,12 @@ public actor PluginManager {
             }
             return pages
         }
+
+        async let builtInPages: [SearchResultPage] = lxPlatforms.isEmpty
+            ? []
+            : lxCatalogProvider.search(query: query, platforms: lxPlatforms, page: page, limit: limit)
+
+        return await builtInPages + customPages
     }
 
     public func fetchLyric(for track: Track) async -> LyricPayload? {
@@ -200,6 +243,9 @@ public actor PluginManager {
             if let lyric = try? await provider.fetchLyric(for: track) {
                 return lyric
             }
+        }
+        if let builtIn = await lxCatalogProvider.fetchLyric(for: track) {
+            return builtIn
         }
         return nil
     }

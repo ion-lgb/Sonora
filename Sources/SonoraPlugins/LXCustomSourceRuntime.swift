@@ -302,10 +302,6 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
 
                 let songId = track.remoteId ?? track.id
                 var musicInfo: [String: Any] = [
-                    "id": songId,
-                    "songmid": songId,
-                    "hash": songId,
-                    "copyrightId": songId,
                     "name": track.title,
                     "singer": track.artist,
                     "albumName": track.album,
@@ -316,8 +312,25 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                         "albumName": track.album
                     ]
                 ]
+                switch source.lowercased() {
+                case "kg":
+                    musicInfo["hash"] = track.extraMetadata["hash"] ?? songId
+                    musicInfo["id"] = songId
+                case "tx", "kw":
+                    musicInfo["songmid"] = track.extraMetadata["songmid"] ?? songId
+                    musicInfo["id"] = track.extraMetadata["numericId"] ?? songId
+                case "mg":
+                    musicInfo["copyrightId"] = track.extraMetadata["copyrightId"] ?? songId
+                    musicInfo["songmid"] = track.extraMetadata["copyrightId"] ?? songId
+                    musicInfo["id"] = track.extraMetadata["id"] ?? songId
+                default:
+                    musicInfo["id"] = songId
+                    musicInfo["songmid"] = songId
+                }
                 for (k, v) in track.extraMetadata {
-                    musicInfo[k] = v
+                    if musicInfo[k] == nil {
+                        musicInfo[k] = v
+                    }
                 }
 
                 let payload: [String: Any] = [
@@ -394,11 +407,20 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                 // Support shorthand map format: { '128k': '128', '320k': '320', flac: 'flac' }
                 parsedQualities = srcDict.keys.compactMap { AudioQuality(lxKey: $0) }.sorted()
             }
+            var seenQ = Set<AudioQuality>()
+            parsedQualities = parsedQualities.filter { seenQ.insert($0).inserted }
+
+            let friendlyName: String
+            if name.lowercased() == sourceKey.lowercased() {
+                friendlyName = LXPlatformInfo.displayName(for: sourceKey)
+            } else {
+                friendlyName = name
+            }
 
             result.append(
                 SourcePlatformCapability(
                     sourceKey: sourceKey,
-                    displayName: name,
+                    displayName: friendlyName,
                     type: type,
                     actions: actions,
                     qualities: parsedQualities
