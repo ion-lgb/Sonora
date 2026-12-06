@@ -247,6 +247,8 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                     appendLog(level: .info, message: "解析成功 [\(track.title)] 音质: \(quality.shortBadge)")
                     return resolved
                 }
+                lastError = PluginError.scriptExecutionFailed("音源返回了无效的空播放地址 (\(quality.shortBadge))")
+                appendLog(level: .warning, message: "音质 \(quality.shortBadge) 返回空或无效播放地址，继续尝试下一档")
             } catch {
                 lastError = error
                 appendLog(level: .warning, message: "音质 \(quality.shortBadge) 解析失败: \(error.localizedDescription)")
@@ -372,13 +374,13 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
         let raw = boxed.value
         if let urlStr = raw as? String,
            let url = URL(string: urlStr.trimmingCharacters(in: .whitespacesAndNewlines)),
-           url.scheme != nil {
+           Self.isPlayableStreamURL(url) {
             return ResolvedAudioStream(url: url, quality: quality, sourcePluginId: id)
         }
         if let dict = raw as? [String: Any],
            let urlStr = dict["url"] as? String,
            let url = URL(string: urlStr.trimmingCharacters(in: .whitespacesAndNewlines)),
-           url.scheme != nil {
+           Self.isPlayableStreamURL(url) {
             var headers: [String: String] = [:]
             if let rawHeaders = dict["headers"] as? [String: Any] {
                 for (k, v) in rawHeaders {
@@ -389,6 +391,23 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
             return ResolvedAudioStream(url: url, headers: headers, quality: actualQuality, sourcePluginId: id)
         }
         return nil
+    }
+
+    /// Rejects stub/empty-path URLs returned by some sources when a tier is unavailable
+    /// (for example QQ Music returning `"https://aqqmusic.tc.qq.com/"` with an empty purl).
+    private static func isPlayableStreamURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        if scheme == "file" {
+            return !url.path.isEmpty
+        }
+        guard scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
+            return false
+        }
+        let path = url.path
+        let hasMeaningfulPath = !path.isEmpty && path != "/"
+        let hasQuery = !(url.query?.isEmpty ?? true)
+        return hasMeaningfulPath || hasQuery
     }
 
     private static func parseInitedSources(from dataVal: JSValue) -> [SourcePlatformCapability] {

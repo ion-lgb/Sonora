@@ -355,4 +355,49 @@ struct SonoraPluginsTests {
         let wyStream = try await runtime.resolveStream(for: wyTrack, preferredQuality: .hiRes, allowFallback: false)
         #expect(wyStream.url.absoluteString == "https://stream.example.com/wy/186016/hires")
     }
+
+    @Test("LXCustomSourceRuntime rejects bare-host stub URLs (e.g. QQ empty purl) and falls back to lower quality")
+    func lxRejectsBareHostStubURLAndFallsBack() async throws {
+        let script = """
+        /**
+         * @name Stub URL Fallback LX Source
+         * @version 1.0.0
+         */
+        const { EVENT_NAMES, on, send } = globalThis.lx;
+        on(EVENT_NAMES.request, ({ info }) => {
+          if (info.type === 'flac24bit' || info.type === 'hires') {
+            return Promise.resolve('https://aqqmusic.tc.qq.com/');
+          }
+          return Promise.resolve(`https://aqqmusic.tc.qq.com/F000${info.musicInfo.songmid}.${info.type}.flac?vkey=ok`);
+        });
+        send(EVENT_NAMES.inited, {
+          sources: {
+            tx: { name: 'tx', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'flac24bit', 'hires'] }
+          }
+        });
+        """
+
+        let runtime = LXCustomSourceRuntime(id: "lx-stub", script: script)
+        _ = try await runtime.load()
+
+        let txTrack = Track(
+            id: "remote:tx:001n4C3p1yv0FU",
+            title: "以父之名",
+            artist: "周杰伦",
+            sourceKind: .remotePlugin,
+            sourceKey: "tx",
+            remoteId: "001n4C3p1yv0FU",
+            extraMetadata: ["songmid": "001n4C3p1yv0FU"]
+        )
+
+        // Strict flac24bit must fail rather than returning the bare-host 403 stub URL
+        await #expect(throws: PluginError.self) {
+            _ = try await runtime.resolveStream(for: txTrack, preferredQuality: .hiRes24Bit, allowFallback: false)
+        }
+
+        // With fallback enabled, flac24bit automatically falls back to valid flac stream
+        let resolved = try await runtime.resolveStream(for: txTrack, preferredQuality: .hiRes24Bit, allowFallback: true)
+        #expect(resolved.quality == .losslessFlac)
+        #expect(resolved.url.path.contains("F000001n4C3p1yv0FU.flac.flac"))
+    }
 }

@@ -52,7 +52,24 @@ struct ArtworkThumbView: View {
         }
         if let urlString, let url = URL(string: urlString) {
             do {
-                let (data, _) = try await URLSession.shared.data(from: url)
+                var req = URLRequest(url: url)
+                req.setValue(
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    forHTTPHeaderField: "User-Agent"
+                )
+                if let host = url.host?.lowercased() {
+                    if host.contains("gtimg.cn") || host.contains("qq.com") {
+                        req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
+                    } else if host.contains("126.net") || host.contains("163.com") {
+                        req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
+                    } else if host.contains("kuwo.cn") {
+                        req.setValue("https://www.kuwo.cn/", forHTTPHeaderField: "Referer")
+                    }
+                }
+                let (data, response) = try await URLSession.shared.data(for: req)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    return nil
+                }
                 return NSImage(data: data)
             } catch {
                 return nil

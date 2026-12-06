@@ -21,6 +21,8 @@ public enum LXPlatformInfo {
 /// Only retrieves public track metadata (title, artist, album, cover, public ID, lyrics).
 /// Audio stream URLs are resolved strictly by the user's imported LX custom source `.js` script.
 public final class LXPlatformCatalogProvider: Sendable {
+    private static let browserUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
     private let session: URLSession
 
     public init() {
@@ -79,17 +81,60 @@ public final class LXPlatformCatalogProvider: Sendable {
         }
     }
 
+    /// Resolves lyrics from the track's own platform first, then falls back to cross-platform synced lyrics
+    /// by title + artist if the origin platform has no lyrics for that specific version.
     public func fetchLyric(for track: Track) async -> LyricPayload? {
         guard track.isRemote else { return nil }
-        switch track.sourceKey.lowercased() {
-        case "wy": return await fetchNetEaseLyric(songId: track.remoteId ?? track.id)
-        case "tx": return await fetchQQLyric(songMid: track.extraMetadata["songmid"] ?? track.remoteId ?? track.id)
-        case "kw": return await fetchKuwoLyric(rid: track.remoteId ?? track.id)
+        let platform = track.sourceKey.lowercased()
+        let primary: LyricPayload?
+        switch platform {
+        case "wy":
+            primary = await fetchNetEaseLyric(songId: track.remoteId ?? track.id)
+        case "tx":
+            primary = await fetchQQLyric(songMid: track.extraMetadata["songmid"] ?? track.remoteId ?? track.id)
+        case "kw":
+            primary = await fetchKuwoLyric(rid: track.remoteId ?? track.id)
+        case "kg":
+            primary = await fetchKugouLyric(
+                title: track.title,
+                artist: track.artist,
+                hash: track.extraMetadata["hash"] ?? track.remoteId ?? track.id,
+                durationSeconds: track.duration
+            )
         case "mg":
             if let lyricURL = track.extraMetadata["lyricUrl"] {
-                return await fetchDirectLyric(urlString: lyricURL, sourceLabel: "咪咕音乐")
+                primary = await fetchDirectLyric(urlString: lyricURL, sourceLabel: "咪咕音乐")
+            } else {
+                primary = nil
             }
-            return nil
+        default:
+            primary = nil
+        }
+
+        if let primary, !primary.lrc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return primary
+        }
+
+        // Cross-platform lyric fallback for versions/covers missing lyrics on their origin platform
+        return await fetchCrossPlatformFallbackLyric(for: track, excluding: platform)
+    }
+
+    /// Resolves a cover image URL on demand when a search result lacks artwork or its initial URL fails.
+    public func fetchCoverURL(for track: Track) async -> String? {
+        guard track.isRemote else { return nil }
+        switch track.sourceKey.lowercased() {
+        case "kw":
+            let rid = track.remoteId ?? track.extraMetadata["songmid"] ?? ""
+            guard !rid.isEmpty else { return nil }
+            return await fetchKuwoCoverURL(rid: rid)
+        case "kg":
+            let hash = track.extraMetadata["hash"] ?? track.remoteId ?? ""
+            guard !hash.isEmpty else { return nil }
+            return await fetchKugouCoverURL(hash: hash)
+        case "tx":
+            let mid = track.extraMetadata["songmid"] ?? track.remoteId ?? ""
+            guard !mid.isEmpty else { return nil }
+            return await fetchQQSongDetail(songMid: mid)?.coverURL
         default:
             return nil
         }
@@ -101,8 +146,8 @@ public final class LXPlatformCatalogProvider: Sendable {
         guard let url = URL(string: "https://music.163.com/api/cloudsearch/pc") else { return nil }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", forHTTPHeaderField: "User-Agent")
-        req.setValue("https://music.163.com", forHTTPHeaderField: "Referer")
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
 
         var comps = URLComponents()
@@ -132,10 +177,7 @@ public final class LXPlatformCatalogProvider: Sendable {
                 .joined(separator: " / ")
             let albumDict = item["al"] as? [String: Any]
             let albumName = (albumDict?["name"] as? String) ?? "未知专辑"
-            var picURL = (albumDict?["picUrl"] as? String) ?? ""
-            if picURL.hasPrefix("http://") {
-                picURL = "https://" + picURL.dropFirst(7)
-            }
+            var picURL = upgradeToHTTPS((albumDict?["picUrl"] as? String) ?? "")
             if !picURL.isEmpty && !picURL.contains("?") {
                 picURL += "?param=400y400"
             }
@@ -165,17 +207,35 @@ public final class LXPlatformCatalogProvider: Sendable {
     }
 
     private func fetchNetEaseLyric(songId: String) async -> LyricPayload? {
-        guard let url = URL(string: "https://music.163.com/api/song/lyric?id=\(songId)&lv=1&kv=1&tv=-1") else { return nil }
-        var req = URLRequest(url: url)
-        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-        req.setValue("https://music.163.com", forHTTPHeaderField: "Referer")
+        let candidateURLs = [
+            "https://music.163.com/api/song/lyric?os=pc&id=\(songId)&lv=-1&kv=-1&tv=-1",
+            "https://interface.music.163.com/api/song/lyric?id=\(songId)&lv=1&tv=1&rv=1"
+        ]
 
-        guard let json = await fetchJSONDictionary(req) else { return nil }
-        let lrc = (json["lrc"] as? [String: Any])?["lyric"] as? String ?? ""
-        guard !lrc.isEmpty else { return nil }
-        let tlyric = (json["tlyric"] as? [String: Any])?["lyric"] as? String
-        let rlyric = (json["romalrc"] as? [String: Any])?["lyric"] as? String
-        return LyricPayload(lrc: lrc, tlyric: tlyric, rlyric: rlyric, sourceLabel: "网易云音乐")
+        for urlString in candidateURLs {
+            guard let url = URL(string: urlString) else { continue }
+            var req = URLRequest(url: url)
+            req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+            req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
+
+            guard let json = await fetchJSONDictionary(req) else { continue }
+            let primaryLrc = ((json["lrc"] as? [String: Any])?["lyric"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let fallbackKLrc = ((json["klyric"] as? [String: Any])?["lyric"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let lrc = !primaryLrc.isEmpty ? primaryLrc : fallbackKLrc
+            guard !lrc.isEmpty else { continue }
+
+            let tlyric = (json["tlyric"] as? [String: Any])?["lyric"] as? String
+            let rlyric = (json["romalrc"] as? [String: Any])?["lyric"] as? String
+            return LyricPayload(
+                lrc: lrc,
+                tlyric: (tlyric?.isEmpty == false) ? tlyric : nil,
+                rlyric: (rlyric?.isEmpty == false) ? rlyric : nil,
+                sourceLabel: "网易云音乐"
+            )
+        }
+        return nil
     }
 
     // MARK: - Kuwo Music (kw)
@@ -203,7 +263,7 @@ public final class LXPlatformCatalogProvider: Sendable {
         ]
         guard let url = comps?.url else { return nil }
         var req = URLRequest(url: url)
-        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
 
         guard let json = await fetchJSONDictionary(req),
               let abslist = json["abslist"] as? [[String: Any]] else {
@@ -224,11 +284,7 @@ public final class LXPlatformCatalogProvider: Sendable {
             let album = decodeHTMLEntities((item["ALBUM"] as? String) ?? "未知专辑")
             let dur = Double((item["DURATION"] as? String) ?? "") ?? Double(item["DURATION"] as? Int ?? 0)
 
-            var picURL: String?
-            if let short = item["web_albumpic_short"] as? String, !short.isEmpty {
-                let upgraded = short.hasPrefix("120/") ? "500/" + short.dropFirst(4) : short
-                picURL = "https://img2.kuwo.cn/star/albumcover/\(upgraded)"
-            }
+            let picURL = buildKuwoCoverURL(from: item)
 
             return Track(
                 id: "remote:kw:\(rid)",
@@ -254,10 +310,67 @@ public final class LXPlatformCatalogProvider: Sendable {
         )
     }
 
-    private func fetchKuwoLyric(rid: String) async -> LyricPayload? {
-        guard let url = URL(string: "https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=\(rid)") else { return nil }
+    private func buildKuwoCoverURL(from item: [String: Any]) -> String? {
+        if let short = (item["web_albumpic_short"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !short.isEmpty {
+            if short.hasPrefix("http://") || short.hasPrefix("https://") {
+                return upgradeToHTTPS(short)
+            }
+            let upgraded = replaceKuwoSizePrefix(short, targetSize: "500")
+            return "https://img2.kuwo.cn/star/albumcover/\(upgraded)"
+        }
+        if let artistShort = (item["web_artistpic_short"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !artistShort.isEmpty {
+            if artistShort.hasPrefix("http://") || artistShort.hasPrefix("https://") {
+                return upgradeToHTTPS(artistShort)
+            }
+            let upgraded = replaceKuwoSizePrefix(artistShort, targetSize: "500")
+            return "https://img1.kuwo.cn/star/starheads/\(upgraded)"
+        }
+        if let mvPic = (item["hts_MVPIC"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !mvPic.isEmpty {
+            return upgradeToHTTPS(mvPic)
+        }
+        return nil
+    }
+
+    private func replaceKuwoSizePrefix(_ path: String, targetSize: String) -> String {
+        for prefix in ["120/", "70/", "150/", "240/", "300/"] {
+            if path.hasPrefix(prefix) {
+                return "\(targetSize)/" + path.dropFirst(prefix.count)
+            }
+        }
+        return path
+    }
+
+    private func fetchKuwoCoverURL(rid: String) async -> String? {
+        guard let url = URL(string: "https://artistpicserver.kuwo.cn/pic.web?corp=kuwo&type=rid_pic&pictype=500&size=500&rid=\(rid)") else {
+            return nil
+        }
         var req = URLRequest(url: url)
-        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, response) = try await session.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return nil
+            }
+            let raw = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard raw.hasPrefix("http://") || raw.hasPrefix("https://") else { return nil }
+            // img1.kwcdn.kuwo.cn fails TLS on macOS, whereas img2.kuwo.cn serves the identical path over valid HTTPS
+            let normalized = raw
+                .replacingOccurrences(of: "http://img1.kwcdn.kuwo.cn/", with: "https://img2.kuwo.cn/")
+                .replacingOccurrences(of: "https://img1.kwcdn.kuwo.cn/", with: "https://img2.kuwo.cn/")
+            return upgradeToHTTPS(normalized)
+        } catch {
+            return nil
+        }
+    }
+
+    private func fetchKuwoLyric(rid: String) async -> LyricPayload? {
+        guard let url = URL(string: "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=\(rid)") else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://www.kuwo.cn/", forHTTPHeaderField: "Referer")
 
         guard let json = await fetchJSONDictionary(req),
               let data = json["data"] as? [String: Any],
@@ -267,9 +380,17 @@ public final class LXPlatformCatalogProvider: Sendable {
         }
 
         let formatted = lrcList.compactMap { item -> String? in
-            guard let line = item["lineLyric"] as? String,
-                  let timeStr = item["time"] as? String,
-                  let sec = Double(timeStr) else { return nil }
+            guard let rawLine = item["lineLyric"] as? String else { return nil }
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { return nil }
+            let sec: Double
+            if let timeStr = item["time"] as? String, let parsed = Double(timeStr) {
+                sec = parsed
+            } else if let num = item["time"] as? Double {
+                sec = num
+            } else {
+                return nil
+            }
             let mins = Int(sec) / 60
             let rem = sec - Double(mins * 60)
             return String(format: "[%02d:%05.2f]%@", mins, rem, line)
@@ -292,7 +413,7 @@ public final class LXPlatformCatalogProvider: Sendable {
         ]
         guard let url = comps?.url else { return nil }
         var req = URLRequest(url: url)
-        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
 
         guard let json = await fetchJSONDictionary(req),
               let data = json["data"] as? [String: Any],
@@ -317,6 +438,8 @@ public final class LXPlatformCatalogProvider: Sendable {
                 extra["sqhash"] = sqHash
             }
 
+            let picURL = extractKugouCoverURL(from: item)
+
             return Track(
                 id: "remote:kg:\(hash)",
                 title: title,
@@ -326,6 +449,7 @@ public final class LXPlatformCatalogProvider: Sendable {
                 sourceKind: .remotePlugin,
                 sourceKey: "kg",
                 remoteId: hash,
+                artworkURL: picURL,
                 availableQualities: [],
                 extraMetadata: extra
             )
@@ -340,6 +464,108 @@ public final class LXPlatformCatalogProvider: Sendable {
         )
     }
 
+    private func extractKugouCoverURL(from item: [String: Any]) -> String? {
+        if let transParam = item["trans_param"] as? [String: Any],
+           let unionCover = transParam["union_cover"] as? String,
+           !unionCover.isEmpty {
+            return normalizeKugouImageURL(unionCover)
+        }
+        if let sizable = item["album_sizable_cover"] as? String, !sizable.isEmpty {
+            return normalizeKugouImageURL(sizable)
+        }
+        if let img = item["img"] as? String, !img.isEmpty {
+            return normalizeKugouImageURL(img)
+        }
+        return nil
+    }
+
+    private func normalizeKugouImageURL(_ raw: String) -> String {
+        let sized = raw.replacingOccurrences(of: "{size}", with: "400")
+        return upgradeToHTTPS(sized)
+    }
+
+    private func fetchKugouCoverURL(hash: String) async -> String? {
+        guard let url = URL(string: "http://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=\(hash)") else {
+            return nil
+        }
+        var req = URLRequest(url: url)
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        guard let json = await fetchJSONDictionary(req) else { return nil }
+        for key in ["album_img", "imgUrl"] {
+            if let raw = json[key] as? String, !raw.isEmpty {
+                return normalizeKugouImageURL(raw)
+            }
+        }
+        if let authors = json["authors"] as? [[String: Any]],
+           let avatar = authors.first?["avatar"] as? String,
+           !avatar.isEmpty {
+            return normalizeKugouImageURL(avatar)
+        }
+        return nil
+    }
+
+    private func fetchKugouLyric(
+        title: String,
+        artist: String,
+        hash: String,
+        durationSeconds: TimeInterval,
+        sourceLabel: String = "酷狗音乐"
+    ) async -> LyricPayload? {
+        var comps = URLComponents(string: "https://lyrics.kugou.com/search")
+        let keyword = artist.isEmpty ? title : "\(artist) - \(title)"
+        let durationMs = max(0, Int(durationSeconds * 1000))
+        var items = [
+            URLQueryItem(name: "ver", value: "1"),
+            URLQueryItem(name: "man", value: "yes"),
+            URLQueryItem(name: "client", value: "pc"),
+            URLQueryItem(name: "keyword", value: keyword),
+            URLQueryItem(name: "hash", value: hash)
+        ]
+        if durationMs > 0 {
+            items.append(URLQueryItem(name: "duration", value: String(durationMs)))
+        }
+        comps?.queryItems = items
+        guard let searchURL = comps?.url else { return nil }
+
+        var searchReq = URLRequest(url: searchURL)
+        searchReq.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        guard let searchJSON = await fetchJSONDictionary(searchReq),
+              let candidates = searchJSON["candidates"] as? [[String: Any]],
+              let first = candidates.first,
+              let id = first["id"] as? String,
+              let accesskey = first["accesskey"] as? String,
+              !id.isEmpty, !accesskey.isEmpty else {
+            return nil
+        }
+
+        var dlComps = URLComponents(string: "https://lyrics.kugou.com/download")
+        dlComps?.queryItems = [
+            URLQueryItem(name: "ver", value: "1"),
+            URLQueryItem(name: "client", value: "pc"),
+            URLQueryItem(name: "id", value: id),
+            URLQueryItem(name: "accesskey", value: accesskey),
+            URLQueryItem(name: "fmt", value: "lrc"),
+            URLQueryItem(name: "charset", value: "utf8")
+        ]
+        guard let dlURL = dlComps?.url else { return nil }
+
+        var dlReq = URLRequest(url: dlURL)
+        dlReq.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        guard let dlJSON = await fetchJSONDictionary(dlReq),
+              let contentB64 = dlJSON["content"] as? String,
+              let decodedData = Data(base64Encoded: contentB64, options: .ignoreUnknownCharacters) else {
+            return nil
+        }
+
+        var text = String(decoding: decodedData, as: UTF8.self)
+        if text.hasPrefix("\u{FEFF}") {
+            text.removeFirst()
+        }
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return nil }
+        return LyricPayload(lrc: cleaned, sourceLabel: sourceLabel)
+    }
+
     // MARK: - Migu Music (mg)
 
     private func searchMigu(query: String, page: Int, limit: Int) async -> SearchResultPage? {
@@ -352,7 +578,7 @@ public final class LXPlatformCatalogProvider: Sendable {
         ]
         guard let url = comps?.url else { return nil }
         var req = URLRequest(url: url)
-        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
         req.setValue("https://music.migu.cn/", forHTTPHeaderField: "Referer")
 
         guard let json = await fetchJSONDictionary(req),
@@ -376,14 +602,15 @@ public final class LXPlatformCatalogProvider: Sendable {
                 .compactMap { $0["name"] as? String }
                 .joined(separator: " / ")
             let album = ((item["albums"] as? [[String: Any]])?.first?["name"] as? String) ?? "未知专辑"
-            let imgURL = ((item["imgItems"] as? [[String: Any]])?.last?["img"] as? String)
+            let rawImg = ((item["imgItems"] as? [[String: Any]])?.last?["img"] as? String)
                 ?? ((item["imgItems"] as? [[String: Any]])?.first?["img"] as? String)
+            let imgURL = rawImg.map { upgradeToHTTPS($0) }
 
             var extra: [String: String] = ["id": primaryId]
             if !copyrightId.isEmpty { extra["copyrightId"] = copyrightId }
             if !contentId.isEmpty { extra["contentId"] = contentId }
             if let lyricUrl = item["lyricUrl"] as? String, !lyricUrl.isEmpty {
-                extra["lyricUrl"] = lyricUrl
+                extra["lyricUrl"] = upgradeToHTTPS(lyricUrl)
             }
 
             return Track(
@@ -412,6 +639,12 @@ public final class LXPlatformCatalogProvider: Sendable {
 
     // MARK: - QQ Music (tx)
 
+    private struct QQSongDetail: Sendable {
+        let albumName: String
+        let duration: TimeInterval
+        let coverURL: String?
+    }
+
     private func searchQQ(query: String, limit: Int) async -> SearchResultPage? {
         var comps = URLComponents(string: "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg")
         comps?.queryItems = [
@@ -426,7 +659,7 @@ public final class LXPlatformCatalogProvider: Sendable {
         ]
         guard let url = comps?.url else { return nil }
         var req = URLRequest(url: url)
-        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
         req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
 
         guard let json = await fetchJSONDictionary(req),
@@ -436,7 +669,7 @@ public final class LXPlatformCatalogProvider: Sendable {
             return nil
         }
 
-        let tracks: [Track] = items.prefix(limit).compactMap { item in
+        let baseTracks: [Track] = items.prefix(limit).compactMap { item in
             guard let mid = item["mid"] as? String, !mid.isEmpty else { return nil }
             let title = decodeHTMLEntities((item["name"] as? String) ?? "")
             guard !title.isEmpty else { return nil }
@@ -457,19 +690,78 @@ public final class LXPlatformCatalogProvider: Sendable {
             )
         }
 
+        // Concurrently enrich QQ tracks with real album title, duration, and high-res cover URL
+        let enriched = await withTaskGroup(of: (Int, QQSongDetail?).self) { group -> [Track] in
+            for (idx, track) in baseTracks.enumerated() {
+                guard let mid = track.remoteId else { continue }
+                group.addTask {
+                    let detail = await self.fetchQQSongDetail(songMid: mid)
+                    return (idx, detail)
+                }
+            }
+            var updated = baseTracks
+            for await (idx, detail) in group {
+                if let detail {
+                    if !detail.albumName.isEmpty {
+                        updated[idx].album = detail.albumName
+                    }
+                    if detail.duration > 0 {
+                        updated[idx].duration = detail.duration
+                    }
+                    updated[idx].artworkURL = detail.coverURL
+                }
+            }
+            return updated
+        }
+
         return SearchResultPage(
-            tracks: tracks,
+            tracks: enriched,
             page: 1,
-            totalCount: tracks.count,
+            totalCount: enriched.count,
             hasMore: false,
             sourceName: LXPlatformInfo.displayName(for: "tx")
         )
     }
 
+    private func fetchQQSongDetail(songMid: String) async -> QQSongDetail? {
+        guard let url = URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg") else { return nil }
+        let payload: [String: Any] = [
+            "songinfo": [
+                "method": "get_song_detail_yqq",
+                "module": "music.pf_song_detail_svr",
+                "param": ["song_mid": songMid]
+            ]
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.httpBody = body
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        guard let json = await fetchJSONDictionary(req),
+              let songInfo = json["songinfo"] as? [String: Any],
+              let data = songInfo["data"] as? [String: Any],
+              let trackInfo = data["track_info"] as? [String: Any] else {
+            return nil
+        }
+
+        let albumDict = trackInfo["album"] as? [String: Any]
+        let albumName = decodeHTMLEntities((albumDict?["name"] as? String) ?? "")
+        let albumMid = (albumDict?["mid"] as? String) ?? ""
+        let interval = Double(trackInfo["interval"] as? Int ?? 0)
+        let coverURL = albumMid.isEmpty
+            ? nil
+            : "https://y.gtimg.cn/music/photo_new/T002R500x500M000\(albumMid).jpg"
+
+        return QQSongDetail(albumName: albumName, duration: interval, coverURL: coverURL)
+    }
+
     private func fetchQQLyric(songMid: String) async -> LyricPayload? {
         guard let url = URL(string: "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=\(songMid)&format=json&nobase64=1") else { return nil }
         var req = URLRequest(url: url)
-        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
         req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
 
         guard let json = await fetchJSONDictionary(req),
@@ -482,10 +774,61 @@ public final class LXPlatformCatalogProvider: Sendable {
         return LyricPayload(lrc: lrc, tlyric: trans?.isEmpty == false ? trans : nil, sourceLabel: "QQ 音乐")
     }
 
+    // MARK: - Cross-Platform Synced Lyric Fallback
+
+    private func fetchCrossPlatformFallbackLyric(for track: Track, excluding originPlatform: String) async -> LyricPayload? {
+        let cleanTitle = stripBracketSuffixes(track.title)
+        guard !cleanTitle.isEmpty else { return nil }
+        let queries = [
+            "\(cleanTitle) \(track.artist)".trimmingCharacters(in: .whitespacesAndNewlines),
+            cleanTitle
+        ]
+
+        for query in queries {
+            // 1. Try Kuwo lyric match
+            if originPlatform != "kw",
+               let page = await searchKuwo(query: query, page: 1, limit: 3) {
+                for candidate in page.tracks {
+                    if let rid = candidate.remoteId,
+                       let payload = await fetchKuwoLyric(rid: rid),
+                       !payload.lrc.isEmpty {
+                        return LyricPayload(
+                            lrc: payload.lrc,
+                            tlyric: payload.tlyric,
+                            rlyric: payload.rlyric,
+                            sourceLabel: "酷我歌词匹配"
+                        )
+                    }
+                }
+            }
+
+            // 2. Try Kugou lyric match
+            if originPlatform != "kg",
+               let page = await searchKugou(query: query, page: 1, limit: 3) {
+                for candidate in page.tracks {
+                    if let hash = candidate.remoteId,
+                       let payload = await fetchKugouLyric(
+                        title: candidate.title,
+                        artist: candidate.artist,
+                        hash: hash,
+                        durationSeconds: candidate.duration,
+                        sourceLabel: "酷狗歌词匹配"
+                       ),
+                       !payload.lrc.isEmpty {
+                        return payload
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
     private func fetchDirectLyric(urlString: String, sourceLabel: String) async -> LyricPayload? {
-        guard let url = URL(string: urlString) else { return nil }
+        guard let url = URL(string: upgradeToHTTPS(urlString)) else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
         do {
-            let (data, _) = try await session.data(from: url)
+            let (data, _) = try await session.data(for: req)
             let text = String(decoding: data, as: UTF8.self)
             guard !text.isEmpty else { return nil }
             return LyricPayload(lrc: text, sourceLabel: sourceLabel)
@@ -506,6 +849,24 @@ public final class LXPlatformCatalogProvider: Sendable {
         } catch {
             return nil
         }
+    }
+
+    private func upgradeToHTTPS(_ raw: String) -> String {
+        if raw.hasPrefix("http://") {
+            return "https://" + raw.dropFirst(7)
+        }
+        return raw
+    }
+
+    private func stripBracketSuffixes(_ title: String) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = trimmed.range(of: #"\s*[\(（\[【].*$"#, options: .regularExpression) {
+            let stripped = String(trimmed[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !stripped.isEmpty {
+                return stripped
+            }
+        }
+        return trimmed
     }
 
     private func decodeHTMLEntities(_ text: String) -> String {

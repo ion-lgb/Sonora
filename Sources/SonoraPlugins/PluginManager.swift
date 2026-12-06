@@ -250,6 +250,10 @@ public actor PluginManager {
         return nil
     }
 
+    public func fetchCoverURL(for track: Track) async -> String? {
+        await lxCatalogProvider.fetchCoverURL(for: track)
+    }
+
     /// Loads bundled sample plugins when user wants to test or inspect the plugin format.
     public func installSamplePlugins(from directory: URL) async throws {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []

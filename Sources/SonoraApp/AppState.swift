@@ -712,34 +712,64 @@ public final class AppState {
 
             // Resolve stream
             do {
-                let resolved: ResolvedAudioStream
                 if track.isRemote {
                     let targetQ = requestedQuality ?? self.qualityPreference.preferredQuality
                     let allowFallback = (requestedQuality == nil) ? self.qualityPreference.allowAutomaticFallback : false
-                    resolved = try await self.pluginManager.resolveStream(
-                        for: track,
-                        preferredQuality: targetQ,
-                        allowFallback: allowFallback
-                    )
                     let refreshedQualities = await self.pluginManager.availableQualities(for: track)
                     if self.playGeneration == gen && !refreshedQualities.isEmpty {
                         self.availableQualitiesForCurrentTrack = refreshedQualities
+                    }
+
+                    // Try resolving & opening the stream; if opening fails (e.g., CDN 403/404) and automatic fallback is enabled,
+                    // transparently try remaining lower qualities before giving up.
+                    let candidates = AudioQuality.fallbackSequence(
+                        from: targetQ,
+                        available: refreshedQualities.isEmpty ? self.availableQualitiesForCurrentTrack : refreshedQualities,
+                        allowFallback: allowFallback
+                    )
+                    let attemptQualities = candidates.isEmpty ? [targetQ] : candidates
+                    var opened = false
+                    var lastPlayError: Error?
+
+                    for (idx, candidateQuality) in attemptQualities.enumerated() {
+                        guard self.playGeneration == gen else { return }
+                        do {
+                            let stream = try await self.pluginManager.resolveStream(
+                                for: track,
+                                preferredQuality: candidateQuality,
+                                allowFallback: idx == 0 && allowFallback && attemptQualities.count == 1
+                            )
+                            guard self.playGeneration == gen else { return }
+                            self.currentPlayingQuality = stream.quality
+                            try await self.audioEngine.loadAndPlay(stream: stream, fallbackDuration: track.duration)
+                            opened = true
+                            break
+                        } catch {
+                            lastPlayError = error
+                            if !allowFallback {
+                                throw error
+                            }
+                        }
+                    }
+
+                    guard opened else {
+                        throw lastPlayError ?? AudioEngineError.openFailed("所有可用音质均无法播放")
                     }
                 } else {
                     guard let filePath = track.filePath else {
                         throw AudioEngineError.openFailed("本地文件路径缺失")
                     }
-                    resolved = ResolvedAudioStream(
+                    let resolved = ResolvedAudioStream(
                         url: URL(fileURLWithPath: filePath),
                         quality: track.availableQualities.first ?? .original,
                         rangeStart: track.cueStartTime,
                         rangeEnd: track.cueEndTime
                     )
+                    guard self.playGeneration == gen else { return }
+                    self.currentPlayingQuality = resolved.quality
+                    try await self.audioEngine.loadAndPlay(stream: resolved, fallbackDuration: track.duration)
                 }
 
-                guard self.playGeneration == gen else { return }
-                self.currentPlayingQuality = resolved.quality
-                try await self.audioEngine.loadAndPlay(stream: resolved, fallbackDuration: track.duration)
                 guard self.playGeneration == gen else { return }
 
                 let snap = self.audioEngine.currentSnapshot()
@@ -802,16 +832,31 @@ public final class AppState {
             artworkMemoryCache[path] = img
             return img
         }
-        if let urlStr = track.artworkURL, let url = URL(string: urlStr) {
-            if let cached = artworkMemoryCache[urlStr] {
-                return cached
+        if let urlStr = track.artworkURL, let img = await fetchAndCacheImage(urlString: urlStr) {
+            return img
+        }
+        // Fallback: dynamically resolve cover URL for remote tracks (e.g. Kuwo/Kugou/QQ tracks missing cover in search results)
+        if track.isRemote,
+           let fallbackURL = await pluginManager.fetchCoverURL(for: track),
+           let img = await fetchAndCacheImage(urlString: fallbackURL) {
+            if currentTrack?.id == track.id {
+                currentTrack?.artworkURL = fallbackURL
             }
-            if let localPath = await artworkCache.fetchAndCache(url: url),
-               let img = NSImage(contentsOfFile: localPath) {
-                artworkMemoryCache[urlStr] = img
-                artworkMemoryCache[localPath] = img
-                return img
-            }
+            return img
+        }
+        return nil
+    }
+
+    private func fetchAndCacheImage(urlString: String) async -> NSImage? {
+        guard let url = URL(string: urlString) else { return nil }
+        if let cached = artworkMemoryCache[urlString] {
+            return cached
+        }
+        if let localPath = await artworkCache.fetchAndCache(url: url),
+           let img = NSImage(contentsOfFile: localPath) {
+            artworkMemoryCache[urlString] = img
+            artworkMemoryCache[localPath] = img
+            return img
         }
         return nil
     }
