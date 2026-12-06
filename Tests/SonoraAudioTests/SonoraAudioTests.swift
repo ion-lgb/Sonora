@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import SonoraAudio
 @testable import SonoraCore
@@ -191,5 +192,68 @@ struct SonoraAudioTests {
         engine.applyEQ(eq)
         engine.setVolume(0.5)
         #expect(engine.currentSnapshot().state == .stopped)
+    }
+
+    @Test("AudioEngine end-to-end loadAndPlay, seek, pause, switchStreamKeepingPosition, and stop without queue crashes")
+    @MainActor
+    func audioEngineEndToEndPlayback() async throws {
+        let dir = try makeFixtureDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let flacA = dir.appendingPathComponent("trackA.flac")
+        let flacB = dir.appendingPathComponent("trackB.flac")
+        try runFFmpeg([
+            "-f", "lavfi",
+            "-i", "sine=frequency=440:sample_rate=44100:duration=2.5",
+            "-ac", "2",
+            "-c:a", "flac",
+            flacA.path
+        ])
+        try runFFmpeg([
+            "-f", "lavfi",
+            "-i", "sine=frequency=660:sample_rate=48000:duration=2.5",
+            "-ac", "2",
+            "-c:a", "flac",
+            flacB.path
+        ])
+
+        let engine = AudioEngine()
+        engine.setVolume(0.0) // Silent test playback
+
+        let snapshotCount = Atomic<Int>(0)
+        engine.onSnapshot = { @Sendable _ in
+            snapshotCount.add(1, ordering: .relaxed)
+        }
+        engine.onSpectrum = { @Sendable _ in }
+
+        let streamA = ResolvedAudioStream(url: flacA, quality: .losslessFlac)
+        try await engine.loadAndPlay(stream: streamA, fallbackDuration: 2.5)
+        #expect(engine.isPlaying == true)
+        #expect(engine.currentSnapshot().state == .playing)
+
+        try await Task.sleep(for: .milliseconds(250))
+        let snap1 = engine.currentSnapshot()
+        #expect(snap1.duration > 2.0)
+
+        engine.seek(to: 1.0)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(engine.currentTime >= 0.9)
+
+        let streamB = ResolvedAudioStream(url: flacB, quality: .hiRes24Bit)
+        try await engine.switchStreamKeepingPosition(newStream: streamB, fallbackDuration: 2.5)
+        #expect(engine.isPlaying == true)
+        #expect(engine.currentTime >= 0.9)
+
+        engine.pause()
+        #expect(engine.isPlaying == false)
+        #expect(engine.currentSnapshot().state == .paused)
+
+        engine.play()
+        #expect(engine.isPlaying == true)
+
+        engine.stop()
+        #expect(engine.isPlaying == false)
+        #expect(engine.currentSnapshot().state == .stopped)
+        #expect(snapshotCount.load(ordering: .relaxed) > 0)
     }
 }

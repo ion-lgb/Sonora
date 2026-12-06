@@ -60,6 +60,7 @@ public final class AudioEngine: @unchecked Sendable {
 
     private let decodeQueue = DispatchQueue(label: "com.sonora.audio.decode", qos: .userInitiated)
     private let stateLock = NSLock()
+    private let graphLock = NSLock()
 
     private var avEngine: AVAudioEngine?
     private var sourceNode: AVAudioSourceNode?
@@ -103,126 +104,134 @@ public final class AudioEngine: @unchecked Sendable {
     // MARK: - Setup AVAudioEngine Graph
 
     private func ensureAudioGraphStarted() throws {
-        if let avEngine, avEngine.isRunning {
-            return
-        }
+        try graphLock.withLock {
+            if let avEngine, avEngine.isRunning {
+                return
+            }
 
-        let engine = avEngine ?? AVAudioEngine()
-        let hwRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
-        let resolvedRate = (hwRate >= 44_100 && hwRate <= 192_000) ? hwRate : 48_000
+            let engine = avEngine ?? AVAudioEngine()
+            let hwRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
+            let resolvedRate = (hwRate >= 44_100 && hwRate <= 192_000) ? hwRate : 48_000
 
-        if sourceNode == nil || abs(resolvedRate - engineSampleRate) > 1.0 {
-            engine.stop()
-            if let oldSrc = sourceNode { engine.detach(oldSrc) }
-            if let oldEq = eqUnit { engine.detach(oldEq) }
+            if sourceNode == nil || abs(resolvedRate - engineSampleRate) > 1.0 {
+                engine.stop()
+                if let oldSrc = sourceNode { engine.detach(oldSrc) }
+                if let oldEq = eqUnit { engine.detach(oldEq) }
 
-            engineSampleRate = resolvedRate
-            renderState = RenderState(sampleRate: resolvedRate)
-
-            let renderFormat = AVAudioFormat(
-                commonFormat: .pcmFormatFloat32,
-                sampleRate: resolvedRate,
-                channels: 2,
-                interleaved: false
-            )!
-
-            let capturedRenderState = renderState
-            let srcNode = AVAudioSourceNode(format: renderFormat) { _, _, frameCount, audioBufferList -> OSStatus in
-                let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
-                guard abl.count >= 2,
-                      let left = abl[0].mData?.assumingMemoryBound(to: Float.self),
-                      let right = abl[1].mData?.assumingMemoryBound(to: Float.self) else {
-                    return noErr
+                let newRenderState = RenderState(sampleRate: resolvedRate)
+                stateLock.withLock {
+                    engineSampleRate = resolvedRate
+                    renderState = newRenderState
                 }
 
-                let totalFrames = Int(frameCount)
-                if !capturedRenderState.isPlaying.load(ordering: .acquiring) ||
-                    capturedRenderState.isResetting.load(ordering: .acquiring) {
-                    left.initialize(repeating: 0, count: totalFrames)
-                    right.initialize(repeating: 0, count: totalFrames)
-                    return noErr
-                }
+                let renderFormat = AVAudioFormat(
+                    commonFormat: .pcmFormatFloat32,
+                    sampleRate: resolvedRate,
+                    channels: 2,
+                    interleaved: false
+                )!
 
-                var offset = 0
-                var framesReadTotal = 0
-                let scratch = capturedRenderState.scratchInterleaved
-                let chunkCap = capturedRenderState.scratchCapacityFrames
+                let capturedRenderState = newRenderState
+                let srcNode = AVAudioSourceNode(format: renderFormat) { _, _, frameCount, audioBufferList -> OSStatus in
+                    let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
+                    guard abl.count >= 2,
+                          let left = abl[0].mData?.assumingMemoryBound(to: Float.self),
+                          let right = abl[1].mData?.assumingMemoryBound(to: Float.self) else {
+                        return noErr
+                    }
 
-                while offset < totalFrames {
-                    let chunk = min(chunkCap, totalFrames - offset)
-                    let readFloats = capturedRenderState.ringBuffer.read(into: scratch, floatCount: chunk * 2)
-                    let readFrames = readFloats / 2
+                    let totalFrames = Int(frameCount)
+                    if !capturedRenderState.isPlaying.load(ordering: .acquiring) ||
+                        capturedRenderState.isResetting.load(ordering: .acquiring) {
+                        left.initialize(repeating: 0, count: totalFrames)
+                        right.initialize(repeating: 0, count: totalFrames)
+                        return noErr
+                    }
 
-                    var fadeRem = capturedRenderState.fadeInRemainingFrames.load(ordering: .relaxed)
-                    let fadeTotal = capturedRenderState.fadeInTotalFrames
+                    var offset = 0
+                    var framesReadTotal = 0
+                    let scratch = capturedRenderState.scratchInterleaved
+                    let chunkCap = capturedRenderState.scratchCapacityFrames
 
-                    for i in 0..<readFrames {
-                        var gain: Float = 1.0
-                        if fadeRem > 0 {
-                            gain = Float(fadeTotal - fadeRem) / Float(fadeTotal)
-                            fadeRem -= 1
+                    while offset < totalFrames {
+                        let chunk = min(chunkCap, totalFrames - offset)
+                        let readFloats = capturedRenderState.ringBuffer.read(into: scratch, floatCount: chunk * 2)
+                        let readFrames = readFloats / 2
+
+                        var fadeRem = capturedRenderState.fadeInRemainingFrames.load(ordering: .relaxed)
+                        let fadeTotal = capturedRenderState.fadeInTotalFrames
+
+                        for i in 0..<readFrames {
+                            var gain: Float = 1.0
+                            if fadeRem > 0 {
+                                gain = Float(fadeTotal - fadeRem) / Float(fadeTotal)
+                                fadeRem -= 1
+                            }
+                            left[offset + i] = scratch[i * 2] * gain
+                            right[offset + i] = scratch[i * 2 + 1] * gain
                         }
-                        left[offset + i] = scratch[i * 2] * gain
-                        right[offset + i] = scratch[i * 2 + 1] * gain
+
+                        if readFrames > 0 {
+                            capturedRenderState.fadeInRemainingFrames.store(fadeRem, ordering: .relaxed)
+                            framesReadTotal += readFrames
+                        }
+
+                        if readFrames < chunk {
+                            let rem = chunk - readFrames
+                            (left + offset + readFrames).initialize(repeating: 0, count: rem)
+                            (right + offset + readFrames).initialize(repeating: 0, count: rem)
+                        }
+                        offset += chunk
                     }
 
-                    if readFrames > 0 {
-                        capturedRenderState.fadeInRemainingFrames.store(fadeRem, ordering: .relaxed)
-                        framesReadTotal += readFrames
+                    if framesReadTotal > 0 {
+                        capturedRenderState.renderedFramesSinceBase.add(UInt64(framesReadTotal), ordering: .releasing)
                     }
+                    return noErr
+                }
 
-                    if readFrames < chunk {
-                        let rem = chunk - readFrames
-                        (left + offset + readFrames).initialize(repeating: 0, count: rem)
-                        (right + offset + readFrames).initialize(repeating: 0, count: rem)
+                let eq = AVAudioUnitEQ(numberOfBands: 10)
+                let eqSnapshot = stateLock.withLock { eqState }
+                let volSnapshot = stateLock.withLock { volume }
+                configureEQUnit(eq, with: eqSnapshot)
+
+                engine.attach(srcNode)
+                engine.attach(eq)
+                engine.connect(srcNode, to: eq, format: renderFormat)
+                engine.connect(eq, to: engine.mainMixerNode, format: renderFormat)
+                engine.mainMixerNode.outputVolume = volSnapshot
+
+                // Tap mixer with format: nil so CoreAudio matches mixer's native output format safely on all DACs
+                let analyzer = spectrumAnalyzer
+                let spectrumCallback = { [weak self] (bands: [Float]) in
+                    self?.onSpectrum?(bands)
+                }
+                engine.mainMixerNode.removeTap(onBus: 0)
+                engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
+                    guard capturedRenderState.isPlaying.load(ordering: .acquiring),
+                          let channelData = buffer.floatChannelData?[0] else {
+                        return
                     }
-                    offset += chunk
+                    let tapRate = buffer.format.sampleRate > 0 ? Float(buffer.format.sampleRate) : Float(resolvedRate)
+                    if let bands = analyzer.processIfDue(
+                        samples: channelData,
+                        count: Int(buffer.frameLength),
+                        sampleRate: tapRate
+                    ) {
+                        spectrumCallback(bands)
+                    }
                 }
 
-                if framesReadTotal > 0 {
-                    capturedRenderState.renderedFramesSinceBase.add(UInt64(framesReadTotal), ordering: .releasing)
-                }
-                return noErr
+                self.avEngine = engine
+                self.sourceNode = srcNode
+                self.eqUnit = eq
             }
 
-            let eq = AVAudioUnitEQ(numberOfBands: 10)
-            configureEQUnit(eq, with: eqState)
-
-            engine.attach(srcNode)
-            engine.attach(eq)
-            engine.connect(srcNode, to: eq, format: renderFormat)
-            engine.connect(eq, to: engine.mainMixerNode, format: renderFormat)
-            engine.mainMixerNode.outputVolume = volume
-
-            // Tap mixer for 32-band Accelerate FFT spectrum
-            let analyzer = spectrumAnalyzer
-            let spectrumCallback = { [weak self] (bands: [Float]) in
-                self?.onSpectrum?(bands)
+            do {
+                try avEngine?.start()
+            } catch {
+                throw AudioEngineError.engineStartFailed(error.localizedDescription)
             }
-            engine.mainMixerNode.removeTap(onBus: 0)
-            engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1024, format: renderFormat) { buffer, _ in
-                guard capturedRenderState.isPlaying.load(ordering: .acquiring),
-                      let channelData = buffer.floatChannelData?[0] else {
-                    return
-                }
-                if let bands = analyzer.processIfDue(
-                    samples: channelData,
-                    count: Int(buffer.frameLength),
-                    sampleRate: Float(resolvedRate)
-                ) {
-                    spectrumCallback(bands)
-                }
-            }
-
-            self.avEngine = engine
-            self.sourceNode = srcNode
-            self.eqUnit = eq
-        }
-
-        do {
-            try avEngine?.start()
-        } catch {
-            throw AudioEngineError.engineStartFailed(error.localizedDescription)
         }
     }
 
@@ -261,10 +270,12 @@ public final class AudioEngine: @unchecked Sendable {
             return decodeLoopGeneration
         }
 
-        // Prime ring buffer synchronously before un-muting audio callback
-        decodeQueue.sync {
-            self.pumpDecoderIntoRingBuffer(generation: generation, targetFrames: Int(self.engineSampleRate * 0.5))
-        }
+        // Prime ring buffer asynchronously on decodeQueue before un-muting audio callback
+        let primeFrames = stateLock.withLock { Int(engineSampleRate * 0.5) }
+        await primeRingBufferOffThread(generation: generation, targetFrames: primeFrames)
+
+        let stillCurrent = stateLock.withLock { decodeLoopGeneration == generation }
+        guard stillCurrent else { return }
 
         renderState.isResetting.store(false, ordering: .releasing)
         renderState.isPlaying.store(true, ordering: .releasing)
@@ -332,10 +343,12 @@ public final class AudioEngine: @unchecked Sendable {
         }
 
         if wasPlaying {
-            decodeQueue.sync {
-                self.pumpDecoderIntoRingBuffer(generation: generation, targetFrames: Int(self.engineSampleRate * 0.4))
-            }
+            let primeFrames = stateLock.withLock { Int(engineSampleRate * 0.4) }
+            await primeRingBufferOffThread(generation: generation, targetFrames: primeFrames)
         }
+
+        let stillCurrent = stateLock.withLock { decodeLoopGeneration == generation }
+        guard stillCurrent else { return }
 
         renderState.isResetting.store(false, ordering: .releasing)
         renderState.isPlaying.store(wasPlaying, ordering: .releasing)
@@ -542,6 +555,15 @@ public final class AudioEngine: @unchecked Sendable {
                 } catch {
                     continuation.resume(throwing: error)
                 }
+            }
+        }
+    }
+
+    private func primeRingBufferOffThread(generation: UInt64, targetFrames: Int) async {
+        await withCheckedContinuation { continuation in
+            decodeQueue.async { [weak self] in
+                self?.pumpDecoderIntoRingBuffer(generation: generation, targetFrames: targetFrames)
+                continuation.resume()
             }
         }
     }

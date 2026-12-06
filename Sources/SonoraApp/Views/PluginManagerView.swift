@@ -300,21 +300,27 @@ struct PluginManagerView: View {
         for provider in providers {
             if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 handled = true
-                provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-                    let url: URL?
-                    if let data = item as? Data {
-                        url = URL(dataRepresentation: data, relativeTo: nil)
-                    } else {
-                        url = item as? URL
-                    }
-                    if let url, url.pathExtension.lowercased() == "js" {
-                        Task { @MainActor in
-                            await appState.installPlugin(from: url)
-                        }
+                Self.loadDroppedJSURL(from: provider) { url in
+                    Task { @MainActor in
+                        await appState.installPlugin(from: url)
                     }
                 }
             }
         }
         return handled
+    }
+
+    private nonisolated static func loadDroppedJSURL(
+        from provider: NSItemProvider,
+        completion: @escaping @Sendable (URL) -> Void
+    ) {
+        _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+            guard let data,
+                  let url = URL(dataRepresentation: data, relativeTo: nil),
+                  url.pathExtension.lowercased() == "js" else {
+                return
+            }
+            completion(url)
+        }
     }
 }

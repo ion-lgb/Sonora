@@ -21,43 +21,7 @@ public final class SystemMediaBridge {
     public func installCommandsIfNeeded() {
         guard !commandsInstalled else { return }
         commandsInstalled = true
-
-        let center = MPRemoteCommandCenter.shared()
-        center.playCommand.isEnabled = true
-        center.pauseCommand.isEnabled = true
-        center.togglePlayPauseCommand.isEnabled = true
-        center.nextTrackCommand.isEnabled = true
-        center.previousTrackCommand.isEnabled = true
-        center.changePlaybackPositionCommand.isEnabled = true
-
-        center.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.onPlay?() }
-            return .success
-        }
-        center.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.onPause?() }
-            return .success
-        }
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.onTogglePlayPause?() }
-            return .success
-        }
-        center.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.onNext?() }
-            return .success
-        }
-        center.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.onPrevious?() }
-            return .success
-        }
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else {
-                return .commandFailed
-            }
-            let targetTime = posEvent.positionTime
-            Task { @MainActor in self?.onSeek?(targetTime) }
-            return .success
-        }
+        Self.installRemoteCommands(bridge: self)
     }
 
     public func updateNowPlaying(
@@ -87,9 +51,7 @@ public final class SystemMediaBridge {
             if cachedArtworkTrackId != track.id || cachedMediaArtwork == nil {
                 if let artworkData = artworkImage.tiffRepresentation {
                     let size = artworkImage.size
-                    cachedMediaArtwork = MPMediaItemArtwork(boundsSize: size) { _ in
-                        NSImage(data: artworkData) ?? NSImage(size: size)
-                    }
+                    cachedMediaArtwork = Self.makeMediaArtwork(data: artworkData, size: size)
                     cachedArtworkTrackId = track.id
                 }
             }
@@ -103,5 +65,52 @@ public final class SystemMediaBridge {
 
         center.nowPlayingInfo = info
         center.playbackState = isPlaying ? .playing : .paused
+    }
+
+    // MARK: - Non-Isolated ObjC Callback Factories (Avoid Swift 6 MainActor queue assertion on MediaRemote background queues)
+
+    private nonisolated static func makeMediaArtwork(data: Data, size: NSSize) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: size) { _ in
+            NSImage(data: data) ?? NSImage(size: size)
+        }
+    }
+
+    private nonisolated static func installRemoteCommands(bridge: SystemMediaBridge) {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.isEnabled = true
+        center.pauseCommand.isEnabled = true
+        center.togglePlayPauseCommand.isEnabled = true
+        center.nextTrackCommand.isEnabled = true
+        center.previousTrackCommand.isEnabled = true
+        center.changePlaybackPositionCommand.isEnabled = true
+
+        center.playCommand.addTarget { [weak bridge] _ in
+            Task { @MainActor in bridge?.onPlay?() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak bridge] _ in
+            Task { @MainActor in bridge?.onPause?() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak bridge] _ in
+            Task { @MainActor in bridge?.onTogglePlayPause?() }
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak bridge] _ in
+            Task { @MainActor in bridge?.onNext?() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak bridge] _ in
+            Task { @MainActor in bridge?.onPrevious?() }
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak bridge] event in
+            guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
+            }
+            let targetTime = posEvent.positionTime
+            Task { @MainActor in bridge?.onSeek?(targetTime) }
+            return .success
+        }
     }
 }

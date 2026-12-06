@@ -817,7 +817,7 @@ public final class AppState {
     }
 
     private func wireAudioEngineCallbacks() {
-        audioEngine.onSnapshot = { [weak self] snap in
+        audioEngine.onSnapshot = { @Sendable [weak self] snap in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.playbackState = snap.state
@@ -832,13 +832,13 @@ public final class AppState {
             }
         }
 
-        audioEngine.onSpectrum = { [weak self] bands in
+        audioEngine.onSpectrum = { @Sendable [weak self] bands in
             Task { @MainActor [weak self] in
                 self?.spectrumBands = bands
             }
         }
 
-        audioEngine.onTrackFinished = { [weak self] in
+        audioEngine.onTrackFinished = { @Sendable [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 if self.repeatMode == .one, let track = self.currentTrack {
@@ -849,7 +849,7 @@ public final class AppState {
             }
         }
 
-        audioEngine.onGaplessTransition = { [weak self] _ in
+        audioEngine.onGaplessTransition = { @Sendable [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard let curIdx = self.currentQueueIndex, curIdx + 1 < self.queue.count else { return }
@@ -875,7 +875,7 @@ public final class AppState {
             }
         }
 
-        audioEngine.onError = { [weak self] msg in
+        audioEngine.onError = { @Sendable [weak self] msg in
             Task { @MainActor [weak self] in
                 self?.playbackErrorMessage = msg
             }
