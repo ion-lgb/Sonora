@@ -25,6 +25,53 @@ struct SettingsView: View {
 
                 Divider()
 
+                // Playback & Audio Quality Preferences
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("播放与音质偏好")
+                        .font(.headline)
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("在线源默认首选音质")
+                                .font(.subheadline)
+                            Spacer()
+                            Picker(
+                                "首选音质",
+                                selection: Binding(
+                                    get: { appState.qualityPreference.preferredQuality },
+                                    set: { newQ in
+                                        var pref = appState.qualityPreference
+                                        pref.preferredQuality = newQ
+                                        appState.updateQualityPreference(pref)
+                                    }
+                                )
+                            ) {
+                                ForEach([AudioQuality.master, .atmosPlus, .atmos, .hiRes, .hiRes24Bit, .losslessFlac, .high320, .standard128], id: \.self) { q in
+                                    Text(q.displayName).tag(q)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 220)
+                        }
+
+                        Toggle(
+                            "首选音质不可用时自动降级到下一可用档位",
+                            isOn: Binding(
+                                get: { appState.qualityPreference.allowAutomaticFallback },
+                                set: { allow in
+                                    var pref = appState.qualityPreference
+                                    pref.allowAutomaticFallback = allow
+                                    appState.updateQualityPreference(pref)
+                                }
+                            )
+                        )
+                    }
+                    .padding(16)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(appState.themeManager.cardBackground))
+                }
+
+                Divider()
+
                 // Local Watched Folders
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {

@@ -309,55 +309,124 @@ public extension LXPlatformCatalogProvider {
     }
 
     private func fetchQQPlaylistDetail(playlist: RemotePlaylist) async -> RemotePlaylistDetail {
-        guard let url = URL(string: "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=\(playlist.remoteId)&format=json") else {
-            return RemotePlaylistDetail(playlist: playlist, tracks: [])
+        // 1. Primary endpoint: c.y.qq.com cdinfo
+        if let url = URL(string: "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=\(playlist.remoteId)&format=json") {
+            var req = URLRequest(url: url)
+            req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+            req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
+
+            if let json = await fetchJSONDictionary(req),
+               let cdlist = json["cdlist"] as? [[String: Any]],
+               let cd = cdlist.first,
+               let songs = cd["songlist"] as? [[String: Any]],
+               !songs.isEmpty {
+                var updated = playlist
+                if let desc = cd["desc"] as? String, !desc.isEmpty {
+                    updated.descriptionText = stripHTMLTags(decodeHTMLEntities(desc))
+                }
+                updated.trackCount = songs.count
+
+                let tracks: [Track] = songs.compactMap { item in
+                    guard let mid = item["songmid"] as? String, !mid.isEmpty else { return nil }
+                    let title = decodeHTMLEntities((item["songname"] as? String) ?? "")
+                    guard !title.isEmpty else { return nil }
+                    let singers = (item["singer"] as? [[String: Any]] ?? [])
+                        .compactMap { $0["name"] as? String }
+                        .joined(separator: " / ")
+                    let album = decodeHTMLEntities((item["albumname"] as? String) ?? "QQ 音乐")
+                    let albumMid = (item["albummid"] as? String) ?? ""
+                    let coverURL = albumMid.isEmpty ? nil : "https://y.gtimg.cn/music/photo_new/T002R500x500M000\(albumMid).jpg"
+                    let interval = Double(item["interval"] as? Int ?? 0)
+                    let numericId = item["songid"].map { "\($0)" } ?? ""
+
+                    return Track(
+                        id: "remote:tx:\(mid)",
+                        title: title,
+                        artist: singers.isEmpty ? "未知艺人" : singers,
+                        album: album.isEmpty ? "QQ 音乐" : album,
+                        duration: interval,
+                        sourceKind: .remotePlugin,
+                        sourceKey: "tx",
+                        remoteId: mid,
+                        artworkURL: coverURL,
+                        availableQualities: [],
+                        extraMetadata: ["songmid": mid, "numericId": numericId]
+                    )
+                }
+                return RemotePlaylistDetail(playlist: updated, tracks: tracks)
+            }
         }
-        var req = URLRequest(url: url)
-        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
-        req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
 
-        guard let json = await fetchJSONDictionary(req),
-              let cdlist = json["cdlist"] as? [[String: Any]],
-              let cd = cdlist.first,
-              let songs = cd["songlist"] as? [[String: Any]] else {
-            return RemotePlaylistDetail(playlist: playlist, tracks: [])
+        // 2. Fallback endpoint: u.y.qq.com musicu aiDissInfo
+        if let tidInt = Int64(playlist.remoteId),
+           let url = URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg") {
+            let payload: [String: Any] = [
+                "req_0": [
+                    "module": "music.srfDissInfo.aiDissInfo",
+                    "method": "uniform_get_Dissinfo",
+                    "param": [
+                        "disstid": tidInt,
+                        "userinfo": 1,
+                        "tag": 1,
+                        "song_begin": 0,
+                        "song_num": 100
+                    ]
+                ]
+            ]
+            if let body = try? JSONSerialization.data(withJSONObject: payload) {
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.httpBody = body
+                req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+                req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+                if let json = await fetchJSONDictionary(req),
+                   let req0 = json["req_0"] as? [String: Any],
+                   let data = req0["data"] as? [String: Any],
+                   let songs = data["songlist"] as? [[String: Any]],
+                   !songs.isEmpty {
+                    var updated = playlist
+                    if let dirinfo = data["dirinfo"] as? [String: Any],
+                       let desc = dirinfo["desc"] as? String, !desc.isEmpty {
+                        updated.descriptionText = stripHTMLTags(decodeHTMLEntities(desc))
+                    }
+                    updated.trackCount = songs.count
+
+                    let tracks: [Track] = songs.compactMap { item in
+                        guard let mid = item["mid"] as? String, !mid.isEmpty else { return nil }
+                        let title = decodeHTMLEntities((item["name"] as? String) ?? "")
+                        guard !title.isEmpty else { return nil }
+                        let singers = (item["singer"] as? [[String: Any]] ?? [])
+                            .compactMap { $0["name"] as? String }
+                            .joined(separator: " / ")
+                        let albumDict = item["album"] as? [String: Any]
+                        let album = decodeHTMLEntities((albumDict?["name"] as? String) ?? "QQ 音乐")
+                        let albumMid = (albumDict?["mid"] as? String) ?? ""
+                        let coverURL = albumMid.isEmpty ? nil : "https://y.gtimg.cn/music/photo_new/T002R500x500M000\(albumMid).jpg"
+                        let interval = Double(item["interval"] as? Int ?? 0)
+                        let numericId = item["id"].map { "\($0)" } ?? ""
+
+                        return Track(
+                            id: "remote:tx:\(mid)",
+                            title: title,
+                            artist: singers.isEmpty ? "未知艺人" : singers,
+                            album: album.isEmpty ? "QQ 音乐" : album,
+                            duration: interval,
+                            sourceKind: .remotePlugin,
+                            sourceKey: "tx",
+                            remoteId: mid,
+                            artworkURL: coverURL,
+                            availableQualities: [],
+                            extraMetadata: ["songmid": mid, "numericId": numericId]
+                        )
+                    }
+                    return RemotePlaylistDetail(playlist: updated, tracks: tracks)
+                }
+            }
         }
 
-        var updated = playlist
-        if let desc = cd["desc"] as? String, !desc.isEmpty {
-            updated.descriptionText = stripHTMLTags(decodeHTMLEntities(desc))
-        }
-        updated.trackCount = songs.count
-
-        let tracks: [Track] = songs.compactMap { item in
-            guard let mid = item["songmid"] as? String, !mid.isEmpty else { return nil }
-            let title = decodeHTMLEntities((item["songname"] as? String) ?? "")
-            guard !title.isEmpty else { return nil }
-            let singers = (item["singer"] as? [[String: Any]] ?? [])
-                .compactMap { $0["name"] as? String }
-                .joined(separator: " / ")
-            let album = decodeHTMLEntities((item["albumname"] as? String) ?? "QQ 音乐")
-            let albumMid = (item["albummid"] as? String) ?? ""
-            let coverURL = albumMid.isEmpty ? nil : "https://y.gtimg.cn/music/photo_new/T002R500x500M000\(albumMid).jpg"
-            let interval = Double(item["interval"] as? Int ?? 0)
-            let numericId = item["songid"].map { "\($0)" } ?? ""
-
-            return Track(
-                id: "remote:tx:\(mid)",
-                title: title,
-                artist: singers.isEmpty ? "未知艺人" : singers,
-                album: album.isEmpty ? "QQ 音乐" : album,
-                duration: interval,
-                sourceKind: .remotePlugin,
-                sourceKey: "tx",
-                remoteId: mid,
-                artworkURL: coverURL,
-                availableQualities: [],
-                extraMetadata: ["songmid": mid, "numericId": numericId]
-            )
-        }
-
-        return RemotePlaylistDetail(playlist: updated, tracks: tracks)
+        return RemotePlaylistDetail(playlist: playlist, tracks: [])
     }
 
     // MARK: - Kuwo Music (kw)

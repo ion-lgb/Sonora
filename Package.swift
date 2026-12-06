@@ -97,6 +97,19 @@ let package = Package(
         .testTarget(
             name: "SonoraPluginsTests",
             dependencies: ["SonoraCore", "SonoraData", "SonoraLyrics", "SonoraPlugins"]
+        ),
+        .testTarget(
+            name: "SonoraEndToEndTests",
+            dependencies: [
+                "SonoraApp",
+                "SonoraCore",
+                "SonoraData",
+                "SonoraAudio",
+                "SonoraAudioBridge",
+                "SonoraLibrary",
+                "SonoraLyrics",
+                "SonoraPlugins"
+            ]
         )
     ]
 )

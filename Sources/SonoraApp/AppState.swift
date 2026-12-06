@@ -137,6 +137,7 @@ public final class AppState {
         didSet {
             desktopLyricsPanel?.setClickThroughLocked(desktopLyricsLocked)
             menuBarController?.refreshStatusTitle()
+            persistSetting(key: "desktopLyricsLocked", value: desktopLyricsLocked)
         }
     }
     public var desktopLyricsFontSize: Double = 24 {
@@ -160,10 +161,19 @@ public final class AppState {
     private var didBootstrap = false
     private var keyMonitor: Any?
 
-    public init() {
-        let store = try! SQLiteStore()
-        let artCache = try! ArtworkCache()
-        let pm = try! PluginManager(store: store)
+    public init(
+        databaseURL: URL? = nil,
+        artworkDirectoryURL: URL? = nil,
+        pluginsDirectoryURL: URL? = nil,
+        enableBuiltInLXCatalog: Bool = true
+    ) {
+        let store = try! SQLiteStore(databaseURL: databaseURL)
+        let artCache = try! ArtworkCache(directoryURL: artworkDirectoryURL)
+        let pm = try! PluginManager(
+            store: store,
+            pluginsDirectory: pluginsDirectoryURL,
+            enableBuiltInLXCatalog: enableBuiltInLXCatalog
+        )
         self.store = store
         self.artworkCache = artCache
         self.scanner = LocalLibraryScanner(store: store, artworkCache: artCache)
@@ -179,7 +189,7 @@ public final class AppState {
         wireSystemMediaBridge()
     }
 
-    public func bootstrapIfNeeded() async {
+    public func bootstrapIfNeeded(attachSystemUI: Bool = true) async {
         guard !didBootstrap else { return }
         didBootstrap = true
 
@@ -207,20 +217,27 @@ public final class AppState {
         if let savedShowTrans: Bool = try? await store.getSetting(key: "desktopLyricsShowTranslation", as: Bool.self) {
             desktopLyricsShowTranslation = savedShowTrans
         }
-
-        // Attach macOS desktop lyrics & menu bar controllers
-        if desktopLyricsPanel == nil {
-            desktopLyricsPanel = DesktopLyricsPanel(appState: self)
+        if let savedLocked: Bool = try? await store.getSetting(key: "desktopLyricsLocked", as: Bool.self) {
+            desktopLyricsLocked = savedLocked
         }
-        if menuBarController == nil {
-            menuBarController = MenuBarController(appState: self)
+
+        // Attach macOS desktop lyrics & menu bar controllers (skipped in headless unit tests)
+        if attachSystemUI {
+            if desktopLyricsPanel == nil {
+                desktopLyricsPanel = DesktopLyricsPanel(appState: self)
+            }
+            if menuBarController == nil {
+                menuBarController = MenuBarController(appState: self)
+            }
         }
         if let savedDeskLyrics: Bool = try? await store.getSetting(key: "showDesktopLyrics", as: Bool.self) {
             showDesktopLyrics = savedDeskLyrics
         }
-
-        systemMediaBridge.installCommandsIfNeeded()
-        installSpacebarShortcutMonitor()
+        if attachSystemUI {
+            desktopLyricsPanel?.setClickThroughLocked(desktopLyricsLocked)
+            systemMediaBridge.installCommandsIfNeeded()
+            installSpacebarShortcutMonitor()
+        }
 
         await reloadLibraryAndPlaylists()
         _ = try? await pluginManager.loadAll()

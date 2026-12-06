@@ -840,15 +840,26 @@ public final class LXPlatformCatalogProvider: Sendable {
     // MARK: - Helpers
 
     func fetchJSONDictionary(_ request: URLRequest) async -> [String: Any]? {
-        do {
-            let (data, response) = try await session.data(for: request)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+        for attempt in 0..<2 {
+            do {
+                let (data, response) = try await session.data(for: request)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    if attempt == 0 && (http.statusCode >= 500 || http.statusCode == 429) {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        continue
+                    }
+                    return nil
+                }
+                return try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            } catch {
+                if attempt == 0 {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    continue
+                }
                 return nil
             }
-            return try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        } catch {
-            return nil
         }
+        return nil
     }
 
     func upgradeToHTTPS(_ raw: String) -> String {
