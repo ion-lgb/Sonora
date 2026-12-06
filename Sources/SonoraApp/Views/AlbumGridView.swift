@@ -38,6 +38,7 @@ struct AlbumGridView: View {
                 }
                 .padding(24)
             }
+            .contentMargins(.bottom, 96, for: .scrollContent)
         }
     }
 
@@ -222,5 +223,6 @@ struct AlbumDetailView: View {
             }
             .padding(24)
         }
+        .contentMargins(.bottom, 96, for: .scrollContent)
     }
 }

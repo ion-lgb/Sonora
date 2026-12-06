@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SearchDiscoverView: View {
     @Bindable var appState: AppState
+    @FocusState private var isSearchFocused: Bool
     @State private var selectedTab: String = "all"
 
     var body: some View {
@@ -13,16 +14,10 @@ struct SearchDiscoverView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // Clean Apple Music-style Search Results Header (single search field lives in the sidebar)
+                // Header: Bold Apple Music title + compact Liquid Glass source pill
                 HStack(alignment: .center, spacing: 12) {
-                    if trimmedQuery.isEmpty {
-                        Text("探索与搜索")
-                            .font(.system(size: 26, weight: .bold))
-                    } else {
-                        Text("“\(trimmedQuery)”")
-                            .font(.system(size: 26, weight: .bold))
-                            .lineLimit(1)
-                    }
+                    Text("搜索")
+                        .font(.system(size: 30, weight: .bold))
 
                     if appState.isSearchingRemote {
                         ProgressView()
@@ -44,16 +39,9 @@ struct SearchDiscoverView: View {
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(
-                                Capsule()
-                                    .fill(Color.primary.opacity(0.055))
-                            )
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(appState.themeManager.subtleStroke, lineWidth: 0.6)
-                            )
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .sonoraGlassCapsule(interactive: true)
                         }
                         .buttonStyle(.plain)
                         .help("已关联播放音源：\(activeLX.metadata.name)\n点击管理音源插件")
@@ -63,51 +51,78 @@ struct SearchDiscoverView: View {
                         } label: {
                             Label("导入在线音源", systemImage: "puzzlepiece.extension")
                                 .font(.system(size: 12, weight: .medium))
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-
-                    if !trimmedQuery.isEmpty {
-                        Button {
-                            appState.scheduleSearch(immediate: true)
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 28, height: 28)
-                                .background(
-                                    Circle()
-                                        .fill(Color.primary.opacity(0.055))
-                                )
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .sonoraGlassCapsule(interactive: true)
                         }
                         .buttonStyle(.plain)
-                        .help("重新检索")
                     }
                 }
 
-                // Platform & Result Filter Pills
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        filterPill(id: "all", title: "全部平台")
-                        filterPill(id: "local", title: "本地资料库 (\(appState.localSearchResults.count))")
-                        ForEach(appState.activeLXPlatforms, id: \.self) { platformKey in
-                            let name = LXPlatformInfo.displayName(for: platformKey)
-                            let count = appState.remoteSearchPages
-                                .first(where: { $0.tracks.first?.sourceKey == platformKey })?.tracks.count
-                            let label = count.map { "\(name) (\($0))" } ?? name
-                            filterPill(id: "platform:\(platformKey)", title: label)
+                // Single Unified Liquid Glass Search Capsule
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(isSearchFocused ? appState.themeManager.accentColor : .secondary)
+
+                    TextField("搜索歌曲、艺人、专辑（支持本地与在线平台）", text: $appState.searchQuery)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 14.5))
+                        .focused($isSearchFocused)
+                        .onSubmit {
+                            appState.scheduleSearch(immediate: true)
                         }
-                        ForEach(appState.remoteSearchPages, id: \.sourceName) { page in
-                            let firstKey = page.tracks.first?.sourceKey ?? ""
-                            if !appState.activeLXPlatforms.contains(firstKey) {
-                                filterPill(id: "remote:\(page.sourceName)", title: "\(page.sourceName) (\(page.tracks.count))")
+                        .onChange(of: appState.searchQuery) { _, newValue in
+                            if !newValue.trimmingCharacters(in: .whitespaces).isEmpty {
+                                appState.scheduleSearch(immediate: false)
+                            } else {
+                                appState.scheduleSearch(immediate: true)
                             }
                         }
+
+                    if !appState.searchQuery.isEmpty {
+                        Button {
+                            appState.searchQuery = ""
+                            appState.scheduleSearch(immediate: true)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("清空搜索")
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .sonoraGlassCapsule(interactive: true)
+
+                // Platform & Result Filter Pills in Liquid Glass Container
+                ScrollView(.horizontal, showsIndicators: false) {
+                    SonoraGlassContainer(spacing: 8) {
+                        HStack(spacing: 8) {
+                            filterPill(id: "all", title: "全部平台")
+                            filterPill(id: "local", title: "本地资料库 (\(appState.localSearchResults.count))")
+                            ForEach(appState.activeLXPlatforms, id: \.self) { platformKey in
+                                let name = LXPlatformInfo.displayName(for: platformKey)
+                                let count = appState.remoteSearchPages
+                                    .first(where: { $0.tracks.first?.sourceKey == platformKey })?.tracks.count
+                                let label = count.map { "\(name) (\($0))" } ?? name
+                                filterPill(id: "platform:\(platformKey)", title: label)
+                            }
+                            ForEach(appState.remoteSearchPages, id: \.sourceName) { page in
+                                let firstKey = page.tracks.first?.sourceKey ?? ""
+                                if !appState.activeLXPlatforms.contains(firstKey) {
+                                    filterPill(id: "remote:\(page.sourceName)", title: "\(page.sourceName) (\(page.tracks.count))")
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
+                        .padding(.horizontal, 2)
                     }
                 }
 
-                // Onboarding hint when no query is active and no LX source is installed yet
+                // Onboarding hint when no LX source is installed yet
                 if trimmedQuery.isEmpty && activeLX == nil {
                     HStack(spacing: 12) {
                         Image(systemName: "info.circle.fill")
@@ -115,7 +130,7 @@ struct SearchDiscoverView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("尚未启用在线音乐源")
                                 .font(.subheadline.weight(.semibold))
-                            Text("导入并启用 LX 自定义源 (.js) 后，即可在左侧搜索栏（⌘F）一键检索网易云 / QQ / 酷我 / 酷狗 / 咪咕歌曲并切换多档无损音质。")
+                            Text("导入并启用 LX 自定义源 (.js) 后，即可检索网易云 / QQ / 酷我 / 酷狗 / 咪咕歌曲并切换多档无损音质。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -126,34 +141,8 @@ struct SearchDiscoverView: View {
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                     }
-                    .padding(12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(appState.themeManager.accentColor.opacity(0.08))
-                    )
-                }
-
-                // Empty query prompt when local library is also empty
-                if trimmedQuery.isEmpty && appState.localSearchResults.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 36, weight: .light))
-                            .foregroundStyle(.secondary.opacity(0.55))
-                        Text("在左侧搜索栏输入歌名、艺人或专辑")
-                            .font(.headline)
-                        Text("按 ⌘F 可随时快速聚焦搜索，支持同时检索本地曲库与已启用的在线音乐平台。")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Button("开始搜索 (⌘F)") {
-                            appState.requestSearchFocus()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(appState.themeManager.accentColor)
-                        .controlSize(.regular)
-                        .padding(.top, 4)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 56)
+                    .padding(14)
+                    .sonoraGlassCard(cornerRadius: 14)
                 }
 
                 // Local Search Section
@@ -190,7 +179,7 @@ struct SearchDiscoverView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text("右键曲目或点击顶部音质徽章可切换音质")
+                            Text("右键曲目或点击底部悬浮胶囊音质徽章可切换音质")
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         }
@@ -203,7 +192,7 @@ struct SearchDiscoverView: View {
                     }
                 }
 
-                // Empty State when user searched something and got 0 hits
+                // Empty State
                 if !trimmedQuery.isEmpty &&
                     !appState.isSearchingRemote &&
                     appState.localSearchResults.isEmpty &&
@@ -222,12 +211,20 @@ struct SearchDiscoverView: View {
                     .padding(.vertical, 48)
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 20)
+            .padding(.horizontal, 26)
+            .padding(.top, 18)
+            .padding(.bottom, 24)
+        }
+        .contentMargins(.bottom, 96, for: .scrollContent)
+        .onChange(of: appState.searchFocusNonce) { _, _ in
+            isSearchFocused = true
         }
         .task {
             if appState.localSearchResults.isEmpty && appState.searchQuery.isEmpty {
                 appState.localSearchResults = appState.allTracks
+            }
+            if appState.searchQuery.isEmpty {
+                isSearchFocused = true
             }
         }
     }
@@ -259,13 +256,13 @@ struct SearchDiscoverView: View {
         } label: {
             Text(title)
                 .font(.system(size: 12.5, weight: .semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(active ? appState.themeManager.accentColor : Color.primary.opacity(0.07))
-                )
+                .padding(.horizontal, 13)
+                .padding(.vertical, 6.5)
                 .foregroundStyle(active ? .white : .primary)
+                .sonoraGlassCapsule(
+                    tint: active ? appState.themeManager.accentColor : nil,
+                    interactive: true
+                )
         }
         .buttonStyle(.plain)
     }

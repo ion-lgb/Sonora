@@ -68,6 +68,7 @@ struct LibraryTracksView: View {
             }
             .padding(24)
         }
+        .contentMargins(.bottom, 96, for: .scrollContent)
     }
 }
 

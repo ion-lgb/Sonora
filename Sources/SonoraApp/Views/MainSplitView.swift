@@ -3,68 +3,72 @@ import SwiftUI
 
 struct MainSplitView: View {
     @Bindable var appState: AppState
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
         ZStack {
-            HStack(spacing: 0) {
-                // Full-height Apple Music macOS Vibrant Sidebar (vibrancy extends cleanly behind traffic lights)
+            // Real macOS Native NavigationSplitView — unlocks macOS 26/27 floating Liquid Glass sidebar automatically
+            NavigationSplitView(columnVisibility: $columnVisibility) {
                 SidebarView(appState: appState)
-                    .frame(width: 236)
-                    .overlay(alignment: .trailing) {
-                        Rectangle()
-                            .fill(appState.themeManager.subtleStroke)
-                            .frame(width: 0.5)
-                    }
+                    .navigationSplitViewColumnWidth(min: 204, ideal: 224, max: 268)
+            } detail: {
+                ZStack(alignment: .bottom) {
+                    // Full-bleed scrolling content stage (scrolls cleanly underneath the floating Liquid Glass player pill)
+                    mainContentStage
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(stageBackground.ignoresSafeArea())
 
-                // Right Area: Unified Top Player Toolbar + Main Stage + Optional Queue Drawer
-                VStack(spacing: 0) {
-                    TopPlayerToolbarView(appState: appState)
-
-                    HStack(spacing: 0) {
-                        mainContentStage
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(stageBackground)
-
-                        if appState.showQueueDrawer {
+                    // Floating Liquid Glass Queue Drawer (top-right card hovering above the player pill)
+                    if appState.showQueueDrawer {
+                        HStack {
+                            Spacer()
                             QueueDrawerView(appState: appState)
-                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                                .padding(.top, 14)
+                                .padding(.trailing, 14)
+                                .padding(.bottom, 86)
                         }
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .zIndex(20)
                     }
-                }
-            }
-            .ignoresSafeArea(.container, edges: .top)
 
-            // Playback error toast
-            if let errorMsg = appState.playbackErrorMessage {
-                VStack {
-                    Spacer()
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .foregroundStyle(.white)
-                        Text(errorMsg)
-                            .font(.subheadline)
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                        Spacer()
-                        Button("关闭") {
-                            appState.playbackErrorMessage = nil
+                    // Signature Apple Music macOS Liquid Glass Floating Bottom Player Pill
+                    VStack(spacing: 10) {
+                        if let errorMsg = appState.playbackErrorMessage {
+                            HStack(spacing: 10) {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .foregroundStyle(.white)
+                                Text(errorMsg)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white)
+                                    .lineLimit(2)
+                                Spacer()
+                                Button("关闭") {
+                                    appState.playbackErrorMessage = nil
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(
+                                Capsule()
+                                    .fill(Color.red.opacity(0.92))
+                                    .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+                            )
+                            .frame(maxWidth: 520)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .buttonStyle(.plain)
+
+                        TopPlayerToolbarView(appState: appState)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color.red.opacity(0.92))
-                            .shadow(radius: 12)
-                    )
-                    .padding(20)
-                    .frame(maxWidth: 520)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 16)
+                    .zIndex(30)
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             }
+            .navigationSplitViewStyle(.balanced)
 
             // Full-window Apple Music Immersive Fluid Lyrics Overlay
             if appState.showImmersiveLyrics {
@@ -189,6 +193,7 @@ struct MainSplitView: View {
                     }
                 }
             }
+            .contentMargins(.bottom, 96, for: .scrollContent)
             .frame(width: 220)
             .overlay(alignment: .trailing) {
                 Rectangle().fill(appState.themeManager.subtleStroke).frame(width: 0.5)

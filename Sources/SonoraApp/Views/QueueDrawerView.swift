@@ -98,13 +98,9 @@ struct QueueDrawerView: View {
                 .padding(.bottom, 16)
             }
         }
-        .frame(width: 295)
-        .background(
-            VisualEffectView(material: .sidebar, blendingMode: .withinWindow)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(appState.themeManager.subtleStroke).frame(width: 0.5)
-                }
-        )
+        .frame(width: 300)
+        .sonoraGlassCard(cornerRadius: 20)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder
