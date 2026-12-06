@@ -6,6 +6,8 @@ Thank you for your interest in contributing to **Sonora**!
 
 By submitting a pull request, issue patch, or other contribution to this repository, you agree that your contributions will be licensed under the project's license: **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** (see [LICENSE](./LICENSE)).
 
+Please also review our [Code of Conduct](./CODE_OF_CONDUCT.md) and [Security Policy](./SECURITY.md) before participating.
+
 ## Strict Compliance Policy
 
 To keep this project clean, legal, and sustainable:

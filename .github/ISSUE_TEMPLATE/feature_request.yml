@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest a new feature, audio capability, or UI improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 需求背景 / Motivation
+      description: 你希望解决什么使用痛点或增加什么功能？
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: 期望方案 / Proposed Solution
+      description: 描述你期望的交互、音频能力或插件扩展方式。
+    validations:
+      required: true
+  - type: checkboxes
+    id: compliance
+    attributes:
+      label: 合规确认 / Compliance Check
+      options:
+        - label: 该需求不涉及在播放器内置受版权保护的私有流媒体接口、付费密钥或 DRM 绕过逻辑。
+          required: true

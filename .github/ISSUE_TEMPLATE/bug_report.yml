@@ -1,0 +1,43 @@
+name: Bug Report
+description: Report a bug, crash, playback issue, or UI glitch in Sonora
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供复现步骤与环境信息。
+        **请注意：切勿在 Issue 中粘贴付费音源密钥、个人 Token 或受版权保护的私有脚本内容。**
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述 / Description
+      description: 清晰描述发生了什么问题，以及预期行为。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤 / Steps to Reproduce
+      placeholder: |
+        1. 打开 Sonora...
+        2. 点击 / 搜索...
+        3. 出现崩溃或异常...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境 / Environment
+      value: |
+        - macOS 版本:
+        - 芯片架构: Apple Silicon / Intel
+        - Xcode / Swift 版本:
+        - FFmpeg 版本 (`ffmpeg -version`):
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或堆栈 / Logs or Screenshots
+      description: 如有崩溃堆栈、控制台输出或截图请贴在此处（请先脱敏）。
