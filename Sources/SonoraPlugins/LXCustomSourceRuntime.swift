@@ -21,6 +21,8 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
     private var _logs: [PluginDiagnosticLog] = []
     private var _updateAlert: PluginUpdateAlert?
     private var _onUpdateAlert: (@Sendable (PluginUpdateAlert) -> Void)?
+    private var pendingContinuationCancelers: [UUID: @Sendable () -> Void] = [:]
+    private var activeLoadFailureHandler: (@Sendable (Error) -> Void)?
 
     public var capabilities: [SourcePlatformCapability] {
         stateLock.withLock { _capabilities }
@@ -62,6 +64,15 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
     }
 
     deinit {
+        let cancelers = stateLock.withLock { () -> [@Sendable () -> Void] in
+            let list = Array(pendingContinuationCancelers.values)
+            pendingContinuationCancelers.removeAll()
+            activeLoadFailureHandler = nil
+            return list
+        }
+        for cancel in cancelers {
+            cancel()
+        }
         networkBridge.cancelAll()
         runtimeEnv.invalidate()
     }
@@ -69,17 +80,45 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
     /// Evaluates the script and awaits `send(EVENT_NAMES.inited, { sources })`.
     @discardableResult
     public func load(timeoutSeconds: TimeInterval = 5.0) async throws -> [SourcePlatformCapability] {
-        try await withCheckedThrowingContinuation { continuation in
+        let pluginName = metadata.name
+        return try await withCheckedThrowingContinuation { continuation in
             let resumeBox = OnceContinuationBox<[SourcePlatformCapability]>(continuation)
+            let loadToken = UUID()
 
-            // Timeout guard
-            vmQueue.asyncAfter(deadline: .now() + timeoutSeconds) { [weak self] in
-                guard let self else { return }
-                resumeBox.resume(throwing: PluginError.initializationTimeout(self.metadata.name))
+            let finishLoad: @Sendable (Result<[SourcePlatformCapability], Error>) -> Void = { [weak self] result in
+                if let self {
+                    self.stateLock.withLock {
+                        _ = self.pendingContinuationCancelers.removeValue(forKey: loadToken)
+                        self.activeLoadFailureHandler = nil
+                    }
+                }
+                switch result {
+                case .success(let caps):
+                    resumeBox.resume(returning: caps)
+                case .failure(let error):
+                    resumeBox.resume(throwing: error)
+                }
+            }
+
+            stateLock.withLock {
+                pendingContinuationCancelers[loadToken] = {
+                    resumeBox.resume(throwing: PluginError.scriptExecutionFailed("插件运行时已释放"))
+                }
+                activeLoadFailureHandler = { error in
+                    finishLoad(.failure(error))
+                }
+            }
+
+            // Timeout guard: unconditionally resumes continuation even if runtime was deallocated
+            vmQueue.asyncAfter(deadline: .now() + timeoutSeconds) {
+                finishLoad(.failure(PluginError.initializationTimeout(pluginName)))
             }
 
             vmQueue.async { [weak self] in
-                guard let self else { return }
+                guard let self else {
+                    finishLoad(.failure(PluginError.scriptExecutionFailed("插件运行时已释放")))
+                    return
+                }
                 let vm = JSVirtualMachine()!
                 let ctx = JSContext(virtualMachine: vm)!
                 self.vm = vm
@@ -140,7 +179,7 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                             self._supportedSources = sourceMap
                         }
                         self.appendLog(level: .info, message: "初始化成功，支持平台：\(parsedCaps.map(\.sourceKey).joined(separator: ", "))")
-                        resumeBox.resume(returning: parsedCaps)
+                        finishLoad(.success(parsedCaps))
                     } else if eventName == "updateAlert" {
                         if let dict = dataVal.toDictionary() {
                             let logText = (dict["log"] as? String)?
@@ -223,16 +262,16 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                     prevExceptionHandler?(context, exception)
                     if let exception, !exception.isUndefined {
                         let msg = exception.toString() ?? "Script syntax/runtime error"
-                        resumeBox.resume(throwing: PluginError.invalidScript(msg))
+                        let loadFail = self?.stateLock.withLock { self?.activeLoadFailureHandler }
+                        loadFail?(PluginError.invalidScript(msg))
                     }
-                    _ = self
                 }
 
                 ctx.evaluateScript(self.rawScript)
                 if let ex = ctx.exception, !ex.isUndefined {
                     let msg = ex.toString() ?? "Script syntax/runtime error"
                     self.appendLog(level: .error, message: msg)
-                    resumeBox.resume(throwing: PluginError.invalidScript(msg))
+                    finishLoad(.failure(PluginError.invalidScript(msg)))
                 }
             }
         }
@@ -331,18 +370,41 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
         quality: AudioQuality
     ) async throws -> SendableJSBox {
         let reqId = UUID().uuidString
+        let qualityBadge = quality.shortBadge
         return try await withCheckedThrowingContinuation { continuation in
             let box = OnceContinuationBox<SendableJSBox>(continuation)
+            let reqToken = UUID()
+
+            let finishRequest: @Sendable (Result<SendableJSBox, Error>) -> Void = { [weak self] result in
+                if let self {
+                    self.stateLock.withLock {
+                        _ = self.pendingContinuationCancelers.removeValue(forKey: reqToken)
+                    }
+                }
+                switch result {
+                case .success(let value):
+                    box.resume(returning: value)
+                case .failure(let error):
+                    box.resume(throwing: error)
+                }
+            }
+
+            stateLock.withLock {
+                pendingContinuationCancelers[reqToken] = {
+                    box.resume(throwing: PluginError.scriptExecutionFailed("插件运行时已释放"))
+                }
+            }
 
             vmQueue.asyncAfter(deadline: .now() + 15.0) { [weak self] in
-                guard let self else { return }
-                self.context?.objectForKeyedSubscript("__sonoraPendingReq")?.deleteProperty(reqId)
-                box.resume(throwing: PluginError.scriptExecutionFailed("请求超时 (\(quality.shortBadge))"))
+                if let self {
+                    self.context?.objectForKeyedSubscript("__sonoraPendingReq")?.deleteProperty(reqId)
+                }
+                finishRequest(.failure(PluginError.scriptExecutionFailed("请求超时 (\(qualityBadge))")))
             }
 
             vmQueue.async { [weak self] in
                 guard let self, let ctx = self.context else {
-                    box.resume(throwing: PluginError.scriptExecutionFailed("JS Context 尚未初始化"))
+                    finishRequest(.failure(PluginError.scriptExecutionFailed("JS Context 尚未初始化")))
                     return
                 }
 
@@ -396,15 +458,15 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
 
                 let doneBlock: @convention(block) (String, JSValue, JSValue) -> Void = { _, errVal, resVal in
                     if !errVal.isNull && !errVal.isUndefined {
-                        box.resume(throwing: PluginError.scriptExecutionFailed(errVal.toString() ?? "Unknown script error"))
+                        finishRequest(.failure(PluginError.scriptExecutionFailed(errVal.toString() ?? "Unknown script error")))
                         return
                     }
                     if let obj = resVal.toObject() {
-                        box.resume(returning: SendableJSBox(obj))
+                        finishRequest(.success(SendableJSBox(obj)))
                     } else if resVal.isString, let str = resVal.toString() {
-                        box.resume(returning: SendableJSBox(str))
+                        finishRequest(.success(SendableJSBox(str)))
                     } else {
-                        box.resume(throwing: PluginError.scriptExecutionFailed("脚本返回空结果"))
+                        finishRequest(.failure(PluginError.scriptExecutionFailed("脚本返回空结果")))
                     }
                 }
 

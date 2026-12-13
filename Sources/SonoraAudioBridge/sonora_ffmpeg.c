@@ -154,12 +154,20 @@ static int ensure_staging_capacity(sonora_decoder_t *dec, int32_t needed_frames)
     dec->staging_read_frame = 0;
     dec->staging_write_frame = unread;
 
-    if (unread + needed_frames <= dec->staging_cap_frames) {
+    if (needed_frames > INT32_MAX - unread) {
+        return AVERROR(ENOMEM);
+    }
+    int32_t required = unread + needed_frames;
+    if (required <= dec->staging_cap_frames) {
         return 0;
     }
 
     int32_t new_cap = dec->staging_cap_frames > 0 ? dec->staging_cap_frames : 8192;
-    while (new_cap < unread + needed_frames) {
+    while (new_cap < required) {
+        if (new_cap > INT32_MAX / 2) {
+            new_cap = required;
+            break;
+        }
         new_cap *= 2;
     }
     float *resized = (float *)realloc(dec->staging, (size_t)new_cap * (size_t)dec->out_channels * sizeof(float));
@@ -186,16 +194,20 @@ static int perform_seek_internal(sonora_decoder_t *dec, double abs_seconds) {
         ts += st->start_time;
     }
 
+    bool fell_back_to_start = false;
     int ret = av_seek_frame(dec->fmt_ctx, dec->stream_idx, ts, AVSEEK_FLAG_BACKWARD);
     if (ret < 0 && abs_seconds > 0.0) {
         // Fallback seek to beginning if backward seek failed on a short file/stream
         ret = av_seek_frame(dec->fmt_ctx, dec->stream_idx, 0, AVSEEK_FLAG_BACKWARD);
+        if (ret >= 0) {
+            fell_back_to_start = true;
+        }
     }
     avcodec_flush_buffers(dec->codec_ctx);
     swr_init(dec->swr_ctx);
     reset_staging(dec);
     dec->skip_until_sec = abs_seconds;
-    dec->cursor_sec = abs_seconds;
+    dec->cursor_sec = (ret < 0 || fell_back_to_start) ? 0.0 : abs_seconds;
     dec->packet_eof = false;
     dec->codec_flushed = false;
     dec->swr_flushed = false;
@@ -351,7 +363,12 @@ sonora_decoder_t *sonora_decoder_open(
     }
 
     if (dec->range_start > 0.0) {
-        perform_seek_internal(dec, dec->range_start);
+        ret = perform_seek_internal(dec, dec->range_start);
+        if (ret < 0) {
+            write_av_err(err_buf, err_buf_len, "Initial seek to range_start failed", ret);
+            sonora_decoder_close(dec);
+            return NULL;
+        }
     }
 
     if (out_info) {
@@ -814,6 +831,8 @@ void sonora_ringbuf_destroy(sonora_ringbuf_t *rb) {
     free(rb);
 }
 
+// Writer-side only contract: must only be called when the consumer/reader is paused
+// or guarded against concurrent reads (e.g. AudioEngine sets `isResetting = true` first).
 void sonora_ringbuf_reset(sonora_ringbuf_t *rb) {
     if (!rb) return;
     uint64_t w = atomic_load_explicit(&rb->write_idx, memory_order_acquire);

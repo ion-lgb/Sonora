@@ -49,7 +49,14 @@ final class JSRuntimeEnvironment: @unchecked Sendable {
             let id = self.nextTimerId
             self.nextTimerId += 1
             ctx.objectForKeyedSubscript("__sonoraTimerCbs")?.setObject(cb, forKeyedSubscript: "\(id)" as NSString)
-            let delayMs = delayVal.isNumber ? max(0, delayVal.toDouble()) : 0
+            let rawDelayMs = delayVal.isNumber ? delayVal.toDouble() : 0
+            let clampedDelayMs: Int
+            if rawDelayMs.isFinite && rawDelayMs > 0 {
+                // Cap timer delay to 24 hours to prevent Int overflow traps from huge JS numbers (e.g. 1e30)
+                clampedDelayMs = Int(min(rawDelayMs, 86_400_000.0))
+            } else {
+                clampedDelayMs = 0
+            }
             let work = DispatchWorkItem { [weak self] in
                 guard let self, let ctx = self.context else { return }
                 self.timers.removeValue(forKey: id)
@@ -60,7 +67,7 @@ final class JSRuntimeEnvironment: @unchecked Sendable {
                 fn.call(withArguments: [])
             }
             self.timers[id] = work
-            self.vmQueue.asyncAfter(deadline: .now() + .milliseconds(Int(delayMs)), execute: work)
+            self.vmQueue.asyncAfter(deadline: .now() + .milliseconds(clampedDelayMs), execute: work)
             return id
         }
 

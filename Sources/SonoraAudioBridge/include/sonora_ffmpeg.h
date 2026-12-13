@@ -87,6 +87,7 @@ void sonora_metadata_free(sonora_metadata_t *meta);
 // Lock-free Single-Producer Single-Consumer Float32 Ring Buffer
 sonora_ringbuf_t *sonora_ringbuf_create(size_t min_capacity_floats);
 void sonora_ringbuf_destroy(sonora_ringbuf_t *rb);
+// Writer-side only: caller must pause/guard the reader before calling reset.
 void sonora_ringbuf_reset(sonora_ringbuf_t *rb);
 size_t sonora_ringbuf_available_read(const sonora_ringbuf_t *rb);
 size_t sonora_ringbuf_available_write(const sonora_ringbuf_t *rb);

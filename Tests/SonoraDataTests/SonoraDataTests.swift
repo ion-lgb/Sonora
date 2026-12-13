@@ -61,6 +61,11 @@ struct SonoraDataTests {
         #expect(zhHits.count == 1)
         #expect(zhHits.first?.id == "t1")
 
+        // Mid-word CJK substring fallback (not matched by FTS5 prefix) still works via bounded LIKE
+        let zhSubHits = try await store.searchTracks(query: "杰伦")
+        #expect(zhSubHits.count == 1)
+        #expect(zhSubHits.first?.id == "t1")
+
         let enHits = try await store.searchTracks(query: "Bohemian")
         #expect(enHits.count == 1)
         #expect(enHits.first?.id == "t2")

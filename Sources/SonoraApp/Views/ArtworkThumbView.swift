@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SonoraCore
 import SwiftUI
 
@@ -41,14 +42,20 @@ struct ArtworkThumbView: View {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         )
-        .task(id: "\(artworkPath ?? "")|\(artworkURL ?? "")") {
-            loadedImage = await Self.resolveImage(path: artworkPath, urlString: artworkURL)
+        .task(id: "\(artworkPath ?? "")|\(artworkURL ?? "")|\(Int(size))") {
+            let maxPixelSize = max(Int(ceil(size * 2)), 96)
+            loadedImage = await Self.resolveImage(path: artworkPath, urlString: artworkURL, maxPixelSize: maxPixelSize)
         }
     }
 
-    private static func resolveImage(path: String?, urlString: String?) async -> NSImage? {
-        if let path, let img = NSImage(contentsOfFile: path) {
-            return img
+    private static func resolveImage(path: String?, urlString: String?, maxPixelSize: Int) async -> NSImage? {
+        if let path {
+            let decoded: NSImage? = await Task.detached(priority: .utility) {
+                downsampleImage(atPath: path, maxPixelSize: maxPixelSize)
+            }.value
+            if let decoded {
+                return decoded
+            }
         }
         if let urlString, let url = URL(string: urlString) {
             do {
@@ -67,15 +74,46 @@ struct ArtworkThumbView: View {
                     }
                 }
                 let (data, response) = try await URLSession.shared.data(for: req)
+                if Task.isCancelled { return nil }
                 if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                     return nil
                 }
-                return NSImage(data: data)
+                return await Task.detached(priority: .utility) {
+                    downsampleImage(data: data, maxPixelSize: maxPixelSize)
+                }.value
             } catch {
                 return nil
             }
         }
         return nil
+    }
+
+    nonisolated private static func downsampleImage(atPath path: String, maxPixelSize: Int) -> NSImage? {
+        let url = URL(fileURLWithPath: path)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return NSImage(contentsOfFile: path)
+        }
+        return createThumbnailImage(from: source, maxPixelSize: maxPixelSize) ?? NSImage(contentsOfFile: path)
+    }
+
+    nonisolated private static func downsampleImage(data: Data, maxPixelSize: Int) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return NSImage(data: data)
+        }
+        return createThumbnailImage(from: source, maxPixelSize: maxPixelSize) ?? NSImage(data: data)
+    }
+
+    nonisolated private static func createThumbnailImage(from source: CGImageSource, maxPixelSize: Int) -> NSImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 }
 

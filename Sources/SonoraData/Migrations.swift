@@ -58,6 +58,8 @@ enum Migrations {
         return 0
     }
 
+    /// All DDL statements below use `IF NOT EXISTS` so partial execution on a mid-migration crash
+    /// remains safely idempotent when re-run on next launch (schema_migrations version is recorded last).
     private static func migrateV1(db: OpaquePointer) throws {
         let statements = [
             """

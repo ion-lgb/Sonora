@@ -3,6 +3,8 @@ import Foundation
 import zlib
 
 enum JSZlibBridge {
+    static let maxDecompressedBytes = 32 * 1024 * 1024
+
     static func install(on targetObject: JSValue, in context: JSContext) {
         let zlibObj = JSValue(newObjectIn: context)!
 
@@ -97,6 +99,10 @@ enum JSZlibBridge {
                 }
                 let produced = chunkSize - Int(stream.avail_out)
                 if produced > 0 {
+                    if output.count + produced > maxDecompressedBytes {
+                        lastStatus = Z_MEM_ERROR
+                        break
+                    }
                     output.append(contentsOf: buffer[0..<produced])
                 }
                 if lastStatus != Z_OK && lastStatus != Z_STREAM_END {

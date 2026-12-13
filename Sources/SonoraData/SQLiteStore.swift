@@ -24,15 +24,20 @@ public actor SQLiteStore {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
+    public static func defaultDatabaseURL() -> URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        let dir = appSupport.appendingPathComponent("Sonora", isDirectory: true)
+        return dir.appendingPathComponent("sonora.sqlite")
+    }
+
     public init(databaseURL: URL? = nil) throws {
         if let databaseURL {
             self.databaseURL = databaseURL
         } else {
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                ?? URL(fileURLWithPath: NSTemporaryDirectory())
-            let dir = appSupport.appendingPathComponent("Sonora", isDirectory: true)
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            self.databaseURL = dir.appendingPathComponent("sonora.sqlite")
+            let url = Self.defaultDatabaseURL()
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            self.databaseURL = url
         }
 
         var handle: OpaquePointer?
@@ -63,135 +68,139 @@ public actor SQLiteStore {
         let db = try requireDB()
         try Migrations.execute(db: db, sql: "BEGIN IMMEDIATE TRANSACTION;")
         do {
-            let trackSQL = """
-            INSERT INTO tracks (
-                id, title, artist, album, album_artist, genre, year, track_number, disc_number,
-                duration, source_kind, source_key, remote_id, file_path, cue_file_path,
-                cue_start_time, cue_end_time, file_modified_at, file_size, artwork_path, artwork_url,
-                embedded_lyrics, codec, sample_rate, bit_depth, bitrate_kbps,
-                available_qualities, date_added, is_favorite, extra_metadata
-            ) VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?,
-                ?, ?, ?, ?
-            )
-            ON CONFLICT(id) DO UPDATE SET
-                title = excluded.title,
-                artist = excluded.artist,
-                album = excluded.album,
-                album_artist = excluded.album_artist,
-                genre = excluded.genre,
-                year = excluded.year,
-                track_number = excluded.track_number,
-                disc_number = excluded.disc_number,
-                duration = excluded.duration,
-                source_kind = excluded.source_kind,
-                source_key = excluded.source_key,
-                remote_id = excluded.remote_id,
-                file_path = excluded.file_path,
-                cue_file_path = excluded.cue_file_path,
-                cue_start_time = excluded.cue_start_time,
-                cue_end_time = excluded.cue_end_time,
-                file_modified_at = excluded.file_modified_at,
-                file_size = excluded.file_size,
-                artwork_path = COALESCE(excluded.artwork_path, tracks.artwork_path),
-                artwork_url = COALESCE(excluded.artwork_url, tracks.artwork_url),
-                embedded_lyrics = COALESCE(excluded.embedded_lyrics, tracks.embedded_lyrics),
-                codec = excluded.codec,
-                sample_rate = excluded.sample_rate,
-                bit_depth = excluded.bit_depth,
-                bitrate_kbps = excluded.bitrate_kbps,
-                available_qualities = excluded.available_qualities,
-                extra_metadata = excluded.extra_metadata;
-            """
-
-            let deleteFtsSQL = "DELETE FROM tracks_fts WHERE track_id = ?;"
-            let insertFtsSQL = "INSERT INTO tracks_fts (track_id, title, artist, album, genre) VALUES (?, ?, ?, ?, ?);"
-
-            var trackStmt: OpaquePointer?
-            var deleteFtsStmt: OpaquePointer?
-            var insertFtsStmt: OpaquePointer?
-
-            guard sqlite3_prepare_v2(db, trackSQL, -1, &trackStmt, nil) == SQLITE_OK,
-                  sqlite3_prepare_v2(db, deleteFtsSQL, -1, &deleteFtsStmt, nil) == SQLITE_OK,
-                  sqlite3_prepare_v2(db, insertFtsSQL, -1, &insertFtsStmt, nil) == SQLITE_OK else {
-                throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
-            }
-            defer {
-                sqlite3_finalize(trackStmt)
-                sqlite3_finalize(deleteFtsStmt)
-                sqlite3_finalize(insertFtsStmt)
-            }
-
-            for track in tracks {
-                sqlite3_reset(trackStmt)
-                sqlite3_clear_bindings(trackStmt)
-
-                let qualitiesData = try encoder.encode(track.availableQualities)
-                let qualitiesJson = String(data: qualitiesData, encoding: .utf8) ?? "[]"
-                let extraData = try encoder.encode(track.extraMetadata)
-                let extraJson = String(data: extraData, encoding: .utf8) ?? "{}"
-
-                bindText(trackStmt, 1, track.id)
-                bindText(trackStmt, 2, track.title)
-                bindText(trackStmt, 3, track.artist)
-                bindText(trackStmt, 4, track.album)
-                bindText(trackStmt, 5, track.albumArtist)
-                bindText(trackStmt, 6, track.genre)
-                bindOptionalInt(trackStmt, 7, track.year)
-                bindOptionalInt(trackStmt, 8, track.trackNumber)
-                bindOptionalInt(trackStmt, 9, track.discNumber)
-                sqlite3_bind_double(trackStmt, 10, track.duration)
-                bindText(trackStmt, 11, track.sourceKind.rawValue)
-                bindText(trackStmt, 12, track.sourceKey)
-                bindOptionalText(trackStmt, 13, track.remoteId)
-                bindOptionalText(trackStmt, 14, track.filePath)
-                bindOptionalText(trackStmt, 15, track.cueFilePath)
-                bindOptionalDouble(trackStmt, 16, track.cueStartTime)
-                bindOptionalDouble(trackStmt, 17, track.cueEndTime)
-                bindOptionalDouble(trackStmt, 18, track.fileModifiedAt?.timeIntervalSince1970)
-                bindOptionalInt64(trackStmt, 19, track.fileSize)
-                bindOptionalText(trackStmt, 20, track.artworkPath)
-                bindOptionalText(trackStmt, 21, track.artworkURL)
-                bindOptionalText(trackStmt, 22, track.embeddedLyrics)
-                bindOptionalText(trackStmt, 23, track.codec)
-                bindOptionalInt(trackStmt, 24, track.sampleRate)
-                bindOptionalInt(trackStmt, 25, track.bitDepth)
-                bindOptionalInt(trackStmt, 26, track.bitrateKbps)
-                bindText(trackStmt, 27, qualitiesJson)
-                sqlite3_bind_double(trackStmt, 28, track.dateAdded.timeIntervalSince1970)
-                sqlite3_bind_int(trackStmt, 29, track.isFavorite ? 1 : 0)
-                bindText(trackStmt, 30, extraJson)
-
-                guard sqlite3_step(trackStmt) == SQLITE_DONE else {
-                    throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
-                }
-
-                sqlite3_reset(deleteFtsStmt)
-                sqlite3_clear_bindings(deleteFtsStmt)
-                bindText(deleteFtsStmt, 1, track.id)
-                guard sqlite3_step(deleteFtsStmt) == SQLITE_DONE else {
-                    throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
-                }
-
-                sqlite3_reset(insertFtsStmt)
-                sqlite3_clear_bindings(insertFtsStmt)
-                bindText(insertFtsStmt, 1, track.id)
-                bindText(insertFtsStmt, 2, track.title)
-                bindText(insertFtsStmt, 3, track.artist)
-                bindText(insertFtsStmt, 4, track.album)
-                bindText(insertFtsStmt, 5, track.genre)
-                guard sqlite3_step(insertFtsStmt) == SQLITE_DONE else {
-                    throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
-                }
-            }
-
+            try upsertTracksInTransaction(tracks, db: db)
             try Migrations.execute(db: db, sql: "COMMIT;")
         } catch {
             try? Migrations.execute(db: db, sql: "ROLLBACK;")
             throw error
+        }
+    }
+
+    private func upsertTracksInTransaction(_ tracks: [Track], db: OpaquePointer) throws {
+        guard !tracks.isEmpty else { return }
+        let trackSQL = """
+        INSERT INTO tracks (
+            id, title, artist, album, album_artist, genre, year, track_number, disc_number,
+            duration, source_kind, source_key, remote_id, file_path, cue_file_path,
+            cue_start_time, cue_end_time, file_modified_at, file_size, artwork_path, artwork_url,
+            embedded_lyrics, codec, sample_rate, bit_depth, bitrate_kbps,
+            available_qualities, date_added, is_favorite, extra_metadata
+        ) VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?,
+            ?, ?, ?, ?
+        )
+        ON CONFLICT(id) DO UPDATE SET
+            title = excluded.title,
+            artist = excluded.artist,
+            album = excluded.album,
+            album_artist = excluded.album_artist,
+            genre = excluded.genre,
+            year = excluded.year,
+            track_number = excluded.track_number,
+            disc_number = excluded.disc_number,
+            duration = excluded.duration,
+            source_kind = excluded.source_kind,
+            source_key = excluded.source_key,
+            remote_id = excluded.remote_id,
+            file_path = excluded.file_path,
+            cue_file_path = excluded.cue_file_path,
+            cue_start_time = excluded.cue_start_time,
+            cue_end_time = excluded.cue_end_time,
+            file_modified_at = excluded.file_modified_at,
+            file_size = excluded.file_size,
+            artwork_path = COALESCE(excluded.artwork_path, tracks.artwork_path),
+            artwork_url = COALESCE(excluded.artwork_url, tracks.artwork_url),
+            embedded_lyrics = COALESCE(excluded.embedded_lyrics, tracks.embedded_lyrics),
+            codec = excluded.codec,
+            sample_rate = excluded.sample_rate,
+            bit_depth = excluded.bit_depth,
+            bitrate_kbps = excluded.bitrate_kbps,
+            available_qualities = excluded.available_qualities,
+            extra_metadata = excluded.extra_metadata;
+        """
+
+        let deleteFtsSQL = "DELETE FROM tracks_fts WHERE track_id = ?;"
+        let insertFtsSQL = "INSERT INTO tracks_fts (track_id, title, artist, album, genre) VALUES (?, ?, ?, ?, ?);"
+
+        var trackStmt: OpaquePointer?
+        var deleteFtsStmt: OpaquePointer?
+        var insertFtsStmt: OpaquePointer?
+
+        guard sqlite3_prepare_v2(db, trackSQL, -1, &trackStmt, nil) == SQLITE_OK,
+              sqlite3_prepare_v2(db, deleteFtsSQL, -1, &deleteFtsStmt, nil) == SQLITE_OK,
+              sqlite3_prepare_v2(db, insertFtsSQL, -1, &insertFtsStmt, nil) == SQLITE_OK else {
+            throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+        }
+        defer {
+            sqlite3_finalize(trackStmt)
+            sqlite3_finalize(deleteFtsStmt)
+            sqlite3_finalize(insertFtsStmt)
+        }
+
+        for track in tracks {
+            sqlite3_reset(trackStmt)
+            sqlite3_clear_bindings(trackStmt)
+
+            let qualitiesData = try encoder.encode(track.availableQualities)
+            let qualitiesJson = String(data: qualitiesData, encoding: .utf8) ?? "[]"
+            let extraData = try encoder.encode(track.extraMetadata)
+            let extraJson = String(data: extraData, encoding: .utf8) ?? "{}"
+
+            bindText(trackStmt, 1, track.id)
+            bindText(trackStmt, 2, track.title)
+            bindText(trackStmt, 3, track.artist)
+            bindText(trackStmt, 4, track.album)
+            bindText(trackStmt, 5, track.albumArtist)
+            bindText(trackStmt, 6, track.genre)
+            bindOptionalInt(trackStmt, 7, track.year)
+            bindOptionalInt(trackStmt, 8, track.trackNumber)
+            bindOptionalInt(trackStmt, 9, track.discNumber)
+            sqlite3_bind_double(trackStmt, 10, track.duration)
+            bindText(trackStmt, 11, track.sourceKind.rawValue)
+            bindText(trackStmt, 12, track.sourceKey)
+            bindOptionalText(trackStmt, 13, track.remoteId)
+            bindOptionalText(trackStmt, 14, track.filePath)
+            bindOptionalText(trackStmt, 15, track.cueFilePath)
+            bindOptionalDouble(trackStmt, 16, track.cueStartTime)
+            bindOptionalDouble(trackStmt, 17, track.cueEndTime)
+            bindOptionalDouble(trackStmt, 18, track.fileModifiedAt?.timeIntervalSince1970)
+            bindOptionalInt64(trackStmt, 19, track.fileSize)
+            bindOptionalText(trackStmt, 20, track.artworkPath)
+            bindOptionalText(trackStmt, 21, track.artworkURL)
+            bindOptionalText(trackStmt, 22, track.embeddedLyrics)
+            bindOptionalText(trackStmt, 23, track.codec)
+            bindOptionalInt(trackStmt, 24, track.sampleRate)
+            bindOptionalInt(trackStmt, 25, track.bitDepth)
+            bindOptionalInt(trackStmt, 26, track.bitrateKbps)
+            bindText(trackStmt, 27, qualitiesJson)
+            sqlite3_bind_double(trackStmt, 28, track.dateAdded.timeIntervalSince1970)
+            sqlite3_bind_int(trackStmt, 29, track.isFavorite ? 1 : 0)
+            bindText(trackStmt, 30, extraJson)
+
+            guard sqlite3_step(trackStmt) == SQLITE_DONE else {
+                throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+            }
+
+            sqlite3_reset(deleteFtsStmt)
+            sqlite3_clear_bindings(deleteFtsStmt)
+            bindText(deleteFtsStmt, 1, track.id)
+            guard sqlite3_step(deleteFtsStmt) == SQLITE_DONE else {
+                throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+            }
+
+            sqlite3_reset(insertFtsStmt)
+            sqlite3_clear_bindings(insertFtsStmt)
+            bindText(insertFtsStmt, 1, track.id)
+            bindText(insertFtsStmt, 2, track.title)
+            bindText(insertFtsStmt, 3, track.artist)
+            bindText(insertFtsStmt, 4, track.album)
+            bindText(insertFtsStmt, 5, track.genre)
+            guard sqlite3_step(insertFtsStmt) == SQLITE_DONE else {
+                throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+            }
         }
     }
 
@@ -245,34 +254,55 @@ public actor SQLiteStore {
             }
             .joined(separator: " ")
 
-        let likePattern = "%\(trimmed)%"
-        let sql = """
+        // Primary fast path: use FTS5 index without forcing a full-table LIKE scan
+        let ftsSQL = """
         SELECT DISTINCT t.* FROM tracks t
         WHERE t.id IN (
             SELECT track_id FROM tracks_fts WHERE tracks_fts MATCH ?
         )
-        OR t.title LIKE ? COLLATE NOCASE
-        OR t.artist LIKE ? COLLATE NOCASE
-        OR t.album LIKE ? COLLATE NOCASE
-        OR t.genre LIKE ? COLLATE NOCASE
         ORDER BY t.date_added DESC, t.title ASC
         LIMIT ?;
         """
 
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+        var ftsStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, ftsSQL, -1, &ftsStmt, nil) == SQLITE_OK else {
             throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
         }
-        defer { sqlite3_finalize(stmt) }
+        defer { sqlite3_finalize(ftsStmt) }
 
-        bindText(stmt, 1, sanitizedTerms.isEmpty ? "\"\(trimmed)\"*" : sanitizedTerms)
-        bindText(stmt, 2, likePattern)
-        bindText(stmt, 3, likePattern)
-        bindText(stmt, 4, likePattern)
-        bindText(stmt, 5, likePattern)
-        sqlite3_bind_int(stmt, 6, Int32(limit))
+        bindText(ftsStmt, 1, sanitizedTerms.isEmpty ? "\"\(trimmed)\"*" : sanitizedTerms)
+        sqlite3_bind_int(ftsStmt, 2, Int32(limit))
 
-        return try readTracks(from: stmt)
+        let ftsResults = try readTracks(from: ftsStmt)
+        if !ftsResults.isEmpty {
+            return ftsResults
+        }
+
+        // Bounded LIKE fallback for mid-word CJK or symbol substrings not tokenized by FTS5
+        let likePattern = "%\(trimmed)%"
+        let likeSQL = """
+        SELECT * FROM tracks
+        WHERE title LIKE ? COLLATE NOCASE
+           OR artist LIKE ? COLLATE NOCASE
+           OR album LIKE ? COLLATE NOCASE
+           OR genre LIKE ? COLLATE NOCASE
+        ORDER BY date_added DESC, title ASC
+        LIMIT ?;
+        """
+
+        var likeStmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, likeSQL, -1, &likeStmt, nil) == SQLITE_OK else {
+            throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+        }
+        defer { sqlite3_finalize(likeStmt) }
+
+        bindText(likeStmt, 1, likePattern)
+        bindText(likeStmt, 2, likePattern)
+        bindText(likeStmt, 3, likePattern)
+        bindText(likeStmt, 4, likePattern)
+        sqlite3_bind_int(likeStmt, 5, Int32(limit))
+
+        return try readTracks(from: likeStmt)
     }
 
     public func deleteTracks(withIds ids: [String]) throws {
@@ -280,30 +310,38 @@ public actor SQLiteStore {
         let db = try requireDB()
         let placeholders = ids.map { _ in "?" }.joined(separator: ", ")
 
-        let ftsSql = "DELETE FROM tracks_fts WHERE track_id IN (\(placeholders));"
-        var ftsStmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, ftsSql, -1, &ftsStmt, nil) == SQLITE_OK else {
-            throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
-        }
-        defer { sqlite3_finalize(ftsStmt) }
-        for (i, id) in ids.enumerated() {
-            bindText(ftsStmt, Int32(i + 1), id)
-        }
-        guard sqlite3_step(ftsStmt) == SQLITE_DONE else {
-            throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
-        }
+        try Migrations.execute(db: db, sql: "BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            let ftsSql = "DELETE FROM tracks_fts WHERE track_id IN (\(placeholders));"
+            var ftsStmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, ftsSql, -1, &ftsStmt, nil) == SQLITE_OK else {
+                throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+            }
+            defer { sqlite3_finalize(ftsStmt) }
+            for (i, id) in ids.enumerated() {
+                bindText(ftsStmt, Int32(i + 1), id)
+            }
+            guard sqlite3_step(ftsStmt) == SQLITE_DONE else {
+                throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+            }
 
-        let sql = "DELETE FROM tracks WHERE id IN (\(placeholders));"
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-            throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
-        }
-        defer { sqlite3_finalize(stmt) }
-        for (i, id) in ids.enumerated() {
-            bindText(stmt, Int32(i + 1), id)
-        }
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
-            throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+            let sql = "DELETE FROM tracks WHERE id IN (\(placeholders));"
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+                throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+            }
+            defer { sqlite3_finalize(stmt) }
+            for (i, id) in ids.enumerated() {
+                bindText(stmt, Int32(i + 1), id)
+            }
+            guard sqlite3_step(stmt) == SQLITE_DONE else {
+                throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+            }
+
+            try Migrations.execute(db: db, sql: "COMMIT;")
+        } catch {
+            try? Migrations.execute(db: db, sql: "ROLLBACK;")
+            throw error
         }
     }
 
@@ -477,15 +515,15 @@ public actor SQLiteStore {
         tracks: [Track],
         markSyncedNow: Bool = true
     ) throws -> Playlist {
-        if !tracks.isEmpty {
-            try upsertTracks(tracks)
-        }
         let db = try requireDB()
         let now = Date()
         let nowTS = now.timeIntervalSince1970
 
         try Migrations.execute(db: db, sql: "BEGIN IMMEDIATE TRANSACTION;")
         do {
+            if !tracks.isEmpty {
+                try upsertTracksInTransaction(tracks, db: db)
+            }
             var delStmt: OpaquePointer?
             guard sqlite3_prepare_v2(db, "DELETE FROM playlist_items WHERE playlist_id = ?;", -1, &delStmt, nil) == SQLITE_OK else {
                 throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))

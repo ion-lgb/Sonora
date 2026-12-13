@@ -97,24 +97,22 @@ enum JSCryptoBridge {
             expectedKeyLen = kCCKeySizeAES128
         }
 
-        var normalizedKey = key
-        if normalizedKey.count < expectedKeyLen {
-            normalizedKey.append(contentsOf: repeatElement(0, count: expectedKeyLen - normalizedKey.count))
-        } else if normalizedKey.count > expectedKeyLen {
-            normalizedKey = Array(normalizedKey.prefix(expectedKeyLen))
+        let isECB = mode.contains("ecb")
+        guard key.count == expectedKeyLen else {
+            return nil
         }
-
-        var normalizedIV = iv
-        if normalizedIV.count < kCCBlockSizeAES128 {
-            normalizedIV.append(contentsOf: repeatElement(0, count: kCCBlockSizeAES128 - normalizedIV.count))
+        if !isECB {
+            guard iv.count == kCCBlockSizeAES128 else {
+                return nil
+            }
         }
 
         let outCapacity = data.count + kCCBlockSizeAES128
         var outBytes = [UInt8](repeating: 0, count: outCapacity)
         var outLength: size_t = 0
 
-        let status = normalizedKey.withUnsafeBytes { keyPtr in
-            normalizedIV.withUnsafeBytes { ivPtr in
+        let status = key.withUnsafeBytes { keyPtr in
+            iv.withUnsafeBytes { ivPtr in
                 data.withUnsafeBytes { dataPtr in
                     CCCrypt(
                         operation,
@@ -122,7 +120,7 @@ enum JSCryptoBridge {
                         options,
                         keyPtr.baseAddress,
                         expectedKeyLen,
-                        mode.contains("ecb") ? nil : ivPtr.baseAddress,
+                        isECB ? nil : ivPtr.baseAddress,
                         dataPtr.baseAddress,
                         data.count,
                         &outBytes,

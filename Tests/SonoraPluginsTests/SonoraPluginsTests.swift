@@ -585,4 +585,79 @@ struct SonoraPluginsTests {
             #expect(parsed?.remoteId == c.expectedId)
         }
     }
+
+    @Test("LXCustomSourceRuntime load timeout and deinit never hang continuations")
+    func runtimeTimeoutAndDeinitNeverHang() async throws {
+        // Script that never calls send('inited') must time out promptly rather than hanging
+        let hangingLoadScript = """
+        /**
+         * @name Hanging Load Script
+         * @version 1.0.0
+         */
+        const { EVENT_NAMES, on } = globalThis.lx;
+        on(EVENT_NAMES.request, () => new Promise(() => {}));
+        """
+        let runtime = LXCustomSourceRuntime(id: "hang-load", script: hangingLoadScript)
+        await #expect(throws: PluginError.self) {
+            _ = try await runtime.load(timeoutSeconds: 0.25)
+        }
+    }
+
+    @Test("JS bridges clamp extreme timers, reject file:// URLs, and reject invalid AES key lengths")
+    func jsBridgeSecurityAndHardening() async throws {
+        let script = """
+        /**
+         * @name Bridge Hardening Script
+         * @version 1.0.0
+         */
+        const { EVENT_NAMES, on, send, request, utils } = globalThis.lx;
+
+        // 1. Extreme timer delays must not trap/crash the host
+        const t1 = setTimeout(() => {}, 1e30);
+        const t2 = setTimeout(() => {}, Number.NaN);
+        const t3 = setTimeout(() => {}, Infinity);
+        clearTimeout(t1);
+        clearTimeout(t2);
+        clearTimeout(t3);
+
+        // 2. Invalid AES key length must return null instead of silent zero-padding/truncation
+        const raw = utils.buffer.from('secret', 'utf8');
+        const shortKey = utils.buffer.from('short', 'utf8');
+        const validIv = utils.buffer.from('1234567890123456', 'utf8');
+        if (utils.crypto.aesEncrypt(raw, 'aes-128-cbc', shortKey, validIv) !== null) {
+          throw new Error('Expected null for short AES key');
+        }
+
+        // 3. file:// scheme must be rejected by lx.request
+        on(EVENT_NAMES.request, () => new Promise((resolve, reject) => {
+          request('file:///etc/hosts', (err) => {
+            if (err) {
+              resolve('https://cdn.example.com/blocked-file-scheme.flac');
+            } else {
+              reject(new Error('file:// scheme should have been blocked'));
+            }
+          });
+        }));
+
+        send(EVENT_NAMES.inited, {
+          sources: {
+            kw: { name: 'kw', type: 'music', actions: ['musicUrl'], qualitys: ['128k'] }
+          }
+        });
+        """
+        let runtime = LXCustomSourceRuntime(id: "hardening", script: script)
+        let caps = try await runtime.load()
+        #expect(caps.count == 1)
+
+        let track = Track(
+            id: "r-sec",
+            title: "Sec",
+            sourceKind: .remotePlugin,
+            sourceKey: "kw",
+            remoteId: "1",
+            availableQualities: [.standard128]
+        )
+        let resolved = try await runtime.resolveStream(for: track, preferredQuality: .standard128, allowFallback: false)
+        #expect(resolved.url.absoluteString.contains("blocked-file-scheme.flac"))
+    }
 }

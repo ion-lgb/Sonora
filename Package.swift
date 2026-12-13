@@ -24,9 +24,6 @@ let package = Package(
             name: "SonoraAudioBridge",
             dependencies: ["CFFmpeg"],
             publicHeadersPath: "include",
-            cSettings: [
-                .unsafeFlags(["-std=c11"])
-            ],
             linkerSettings: [
                 .linkedLibrary("avformat"),
                 .linkedLibrary("avcodec"),
@@ -111,5 +108,6 @@ let package = Package(
                 "SonoraPlugins"
             ]
         )
-    ]
+    ],
+    cLanguageStandard: .c11
 )

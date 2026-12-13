@@ -113,7 +113,8 @@ public final class AudioEngine: @unchecked Sendable {
             let hwRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
             let resolvedRate = (hwRate >= 44_100 && hwRate <= 192_000) ? hwRate : 48_000
 
-            if sourceNode == nil || abs(resolvedRate - engineSampleRate) > 1.0 {
+            let currentEngineRate = stateLock.withLock { engineSampleRate }
+            if sourceNode == nil || abs(resolvedRate - currentEngineRate) > 1.0 {
                 engine.stop()
                 if let oldSrc = sourceNode { engine.detach(oldSrc) }
                 if let oldEq = eqUnit { engine.detach(oldEq) }
@@ -370,23 +371,26 @@ public final class AudioEngine: @unchecked Sendable {
     }
 
     public func play() {
-        guard activeDecoder != nil else { return }
+        let hasDecoder = stateLock.withLock { activeDecoder != nil }
+        guard hasDecoder else { return }
         try? ensureAudioGraphStarted()
-        renderState.fadeInRemainingFrames.store(renderState.fadeInTotalFrames / 2, ordering: .releasing)
-        renderState.isPlaying.store(true, ordering: .releasing)
-        stateLock.lock()
-        currentState = .playing
-        stateLock.unlock()
+        let currentRenderState = stateLock.withLock { () -> RenderState in
+            currentState = .playing
+            return renderState
+        }
+        currentRenderState.fadeInRemainingFrames.store(currentRenderState.fadeInTotalFrames / 2, ordering: .releasing)
+        currentRenderState.isPlaying.store(true, ordering: .releasing)
         emitSnapshot()
     }
 
     public func pause() {
-        renderState.isPlaying.store(false, ordering: .releasing)
-        stateLock.lock()
-        if currentState == .playing || currentState == .loading {
-            currentState = .paused
+        let currentRenderState = stateLock.withLock { () -> RenderState in
+            if currentState == .playing || currentState == .loading {
+                currentState = .paused
+            }
+            return renderState
         }
-        stateLock.unlock()
+        currentRenderState.isPlaying.store(false, ordering: .releasing)
         spectrumAnalyzer.reset()
         onSpectrum?(Array(repeating: 0, count: 32))
         emitSnapshot()
@@ -500,39 +504,42 @@ public final class AudioEngine: @unchecked Sendable {
 
     public func setVolume(_ value: Float) {
         let clamped = min(max(value, 0), 1)
-        stateLock.lock()
-        volume = clamped
-        stateLock.unlock()
-        avEngine?.mainMixerNode.outputVolume = clamped
+        stateLock.withLock {
+            volume = clamped
+        }
+        graphLock.withLock {
+            avEngine?.mainMixerNode.outputVolume = clamped
+        }
     }
 
     public func applyEQ(_ newState: EqualizerState) {
-        stateLock.lock()
-        eqState = newState
-        stateLock.unlock()
-        if let eqUnit {
-            configureEQUnit(eqUnit, with: newState)
+        stateLock.withLock {
+            eqState = newState
+        }
+        graphLock.withLock {
+            if let eqUnit {
+                configureEQUnit(eqUnit, with: newState)
+            }
         }
     }
 
     public var isPlaying: Bool {
-        renderState.isPlaying.load(ordering: .acquiring)
+        let currentRenderState = stateLock.withLock { renderState }
+        return currentRenderState.isPlaying.load(ordering: .acquiring)
     }
 
     public var currentTime: TimeInterval {
-        stateLock.lock()
-        let base = currentBaseTime
-        let sr = engineSampleRate
-        let dur = currentDuration
-        stateLock.unlock()
-        let frames = renderState.renderedFramesSinceBase.load(ordering: .acquiring)
+        let (base, sr, dur, currentRenderState) = stateLock.withLock {
+            (currentBaseTime, engineSampleRate, currentDuration, renderState)
+        }
+        let frames = currentRenderState.renderedFramesSinceBase.load(ordering: .acquiring)
         let elapsed = base + (Double(frames) / max(sr, 1))
         return dur > 0 ? min(elapsed, dur) : elapsed
     }
 
     public func currentSnapshot() -> AudioEngineSnapshot {
-        let frames = renderState.renderedFramesSinceBase.load(ordering: .acquiring)
         return stateLock.withLock {
+            let frames = renderState.renderedFramesSinceBase.load(ordering: .acquiring)
             let rawElapsed = currentBaseTime + (Double(frames) / max(engineSampleRate, 1))
             let elapsed = currentDuration > 0 ? min(rawElapsed, currentDuration) : rawElapsed
             return AudioEngineSnapshot(
@@ -756,7 +763,8 @@ public final class AudioEngine: @unchecked Sendable {
             return
         }
 
-        let rendered = renderState.renderedFramesSinceBase.load(ordering: .acquiring)
+        let currentRenderState = renderState
+        let rendered = currentRenderState.renderedFramesSinceBase.load(ordering: .acquiring)
 
         // Check gapless boundary crossing
         if let boundary = gaplessBoundaryFrame,
@@ -766,7 +774,8 @@ public final class AudioEngine: @unchecked Sendable {
             currentFormatInfo = pendingGaplessFormat ?? currentFormatInfo
             currentDuration = pendingGaplessDuration
             currentBaseTime = 0
-            renderState.renderedFramesSinceBase.store(rendered - boundary, ordering: .releasing)
+            // Atomic subtraction preserves frames rendered concurrently by the audio callback
+            _ = currentRenderState.renderedFramesSinceBase.wrappingSubtract(boundary, ordering: .acquiringAndReleasing)
             cumulativeDecodedFramesForActive = cumulativeDecodedFramesForActive >= boundary ? (cumulativeDecodedFramesForActive - boundary) : 0
             gaplessBoundaryFrame = nil
             pendingGaplessStream = nil
@@ -779,13 +788,13 @@ public final class AudioEngine: @unchecked Sendable {
         }
 
         let isEOF = decoderEOFReached
-        let remainingFloats = renderState.ringBuffer.availableReadFloats
+        let remainingFloats = currentRenderState.ringBuffer.availableReadFloats
         let alreadyEnded = endedNotified
         if isEOF && remainingFloats == 0 && !alreadyEnded {
             endedNotified = true
             currentState = .stopped
             stateLock.unlock()
-            renderState.isPlaying.store(false, ordering: .releasing)
+            currentRenderState.isPlaying.store(false, ordering: .releasing)
             stopDecodeTimers()
             emitSnapshot()
             onTrackFinished?()
@@ -793,7 +802,7 @@ public final class AudioEngine: @unchecked Sendable {
         }
         stateLock.unlock()
 
-        if renderState.isPlaying.load(ordering: .acquiring) {
+        if currentRenderState.isPlaying.load(ordering: .acquiring) {
             emitSnapshot()
         }
     }

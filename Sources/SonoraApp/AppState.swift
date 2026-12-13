@@ -35,6 +35,37 @@ public struct AlbumGroup: Identifiable, Hashable, Sendable {
     public var maxQualityBadge: String
 }
 
+private struct BoundedLRUCache<Key: Hashable, Value> {
+    private let capacity: Int
+    private var storage: [Key: Value] = [:]
+    private var order: [Key] = []
+
+    init(capacity: Int) {
+        self.capacity = max(1, capacity)
+    }
+
+    mutating func value(forKey key: Key) -> Value? {
+        guard let val = storage[key] else { return nil }
+        if let idx = order.firstIndex(of: key) {
+            order.remove(at: idx)
+            order.append(key)
+        }
+        return val
+    }
+
+    mutating func setValue(_ value: Value, forKey key: Key) {
+        if let idx = order.firstIndex(of: key) {
+            order.remove(at: idx)
+        }
+        storage[key] = value
+        order.append(key)
+        while order.count > capacity {
+            let evicted = order.removeFirst()
+            storage.removeValue(forKey: evicted)
+        }
+    }
+}
+
 @MainActor
 @Observable
 public final class AppState {
@@ -71,8 +102,8 @@ public final class AppState {
     public var selectedRemotePlaylist: RemotePlaylist?
     public var selectedRemotePlaylistDetail: RemotePlaylistDetail?
     public var isLoadingRemotePlaylistDetail: Bool = false
-    private var homePlaylistCache: [String: RemotePlaylistPage] = [:]
-    private var remotePlaylistDetailCache: [String: RemotePlaylistDetail] = [:]
+    private var homePlaylistCache = BoundedLRUCache<String, RemotePlaylistPage>(capacity: 24)
+    private var remotePlaylistDetailCache = BoundedLRUCache<String, RemotePlaylistDetail>(capacity: 10)
     private var homeFetchGeneration: UInt64 = 0
 
     public func requestSearchFocus() {
@@ -164,7 +195,14 @@ public final class AppState {
         }
     }
 
-    private var artworkMemoryCache: [String: NSImage] = [:]
+    @ObservationIgnored private let artworkMemoryCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 120
+        cache.totalCostLimit = 128 * 1024 * 1024
+        return cache
+    }()
+    @ObservationIgnored private var pendingSettingWriters: [String: @Sendable () async -> Void] = [:]
+    @ObservationIgnored private var activeSettingPersistTasks: [String: Task<Void, Never>] = [:]
     private var playGeneration: UInt64 = 0
     private var qualitySwitchGeneration: UInt64 = 0
     private var searchTask: Task<Void, Never>?
@@ -179,10 +217,10 @@ public final class AppState {
         artworkDirectoryURL: URL? = nil,
         pluginsDirectoryURL: URL? = nil,
         enableBuiltInLXCatalog: Bool = true
-    ) {
-        let store = try! SQLiteStore(databaseURL: databaseURL)
-        let artCache = try! ArtworkCache(directoryURL: artworkDirectoryURL)
-        let pm = try! PluginManager(
+    ) throws {
+        let store = try SQLiteStore(databaseURL: databaseURL)
+        let artCache = try ArtworkCache(directoryURL: artworkDirectoryURL)
+        let pm = try PluginManager(
             store: store,
             pluginsDirectory: pluginsDirectoryURL,
             enableBuiltInLXCatalog: enableBuiltInLXCatalog
@@ -307,7 +345,7 @@ public final class AppState {
 
     public func loadHomePlaylists(forceRefresh: Bool = false) async {
         let cacheKey = "\(homePlatform)::\(homeSelectedTag)"
-        if !forceRefresh, let cached = homePlaylistCache[cacheKey], !cached.playlists.isEmpty {
+        if !forceRefresh, let cached = homePlaylistCache.value(forKey: cacheKey), !cached.playlists.isEmpty {
             homePlaylists = cached.playlists
             homePage = cached.page
             homeHasMore = cached.hasMore
@@ -328,7 +366,7 @@ public final class AppState {
         homeHasMore = pageResult.hasMore
         isLoadingHomePlaylists = false
         if !pageResult.playlists.isEmpty {
-            homePlaylistCache[cacheKey] = pageResult
+            homePlaylistCache.setValue(pageResult, forKey: cacheKey)
         }
     }
 
@@ -349,17 +387,20 @@ public final class AppState {
         homePage = pageResult.page
         homeHasMore = pageResult.hasMore && !appended.isEmpty
         isLoadingHomePlaylists = false
-        homePlaylistCache["\(platform)::\(tag)"] = RemotePlaylistPage(
-            playlists: homePlaylists,
-            page: homePage,
-            hasMore: homeHasMore,
-            sourceKey: platform
+        homePlaylistCache.setValue(
+            RemotePlaylistPage(
+                playlists: homePlaylists,
+                page: homePage,
+                hasMore: homeHasMore,
+                sourceKey: platform
+            ),
+            forKey: "\(platform)::\(tag)"
         )
     }
 
     public func openRemotePlaylist(_ playlist: RemotePlaylist) {
         selectedRemotePlaylist = playlist
-        if let cached = remotePlaylistDetailCache[playlist.id] {
+        if let cached = remotePlaylistDetailCache.value(forKey: playlist.id) {
             selectedRemotePlaylistDetail = cached
             isLoadingRemotePlaylistDetail = false
             return
@@ -374,7 +415,7 @@ public final class AppState {
             self.selectedRemotePlaylistDetail = detail
             self.isLoadingRemotePlaylistDetail = false
             if !detail.tracks.isEmpty {
-                self.remotePlaylistDetailCache[targetId] = detail
+                self.remotePlaylistDetailCache.setValue(detail, forKey: targetId)
             }
         }
     }
@@ -383,12 +424,12 @@ public final class AppState {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let detail: RemotePlaylistDetail
-            if let cached = self.remotePlaylistDetailCache[playlist.id], !cached.tracks.isEmpty {
+            if let cached = self.remotePlaylistDetailCache.value(forKey: playlist.id), !cached.tracks.isEmpty {
                 detail = cached
             } else {
                 detail = await self.pluginManager.fetchRemotePlaylistDetail(playlist: playlist, limit: 100)
                 if !detail.tracks.isEmpty {
-                    self.remotePlaylistDetailCache[playlist.id] = detail
+                    self.remotePlaylistDetailCache.setValue(detail, forKey: playlist.id)
                 }
             }
             if let first = detail.tracks.first {
@@ -1005,8 +1046,13 @@ public final class AppState {
         qualitySwitchError = nil
 
         if let contextList, !contextList.isEmpty {
-            queue = contextList
-            currentQueueIndex = contextList.firstIndex(where: { $0.id == track.id }) ?? 0
+            if let foundIdx = contextList.firstIndex(where: { $0.id == track.id }) {
+                queue = contextList
+                currentQueueIndex = foundIdx
+            } else {
+                queue = contextList + [track]
+                currentQueueIndex = queue.count - 1
+            }
         } else if let existingIdx = queue.firstIndex(where: { $0.id == track.id }) {
             currentQueueIndex = existingIdx
         } else {
@@ -1105,7 +1151,6 @@ public final class AppState {
 
     public func seek(to seconds: TimeInterval) {
         audioEngine.seek(to: seconds)
-        updateLyricsAndSystemClock(time: seconds)
     }
 
     public func updateVolume(_ value: Float) {
@@ -1173,13 +1218,22 @@ public final class AppState {
 
     // MARK: - Artwork Helper
 
+    private func cachedArtwork(forKey key: String) -> NSImage? {
+        artworkMemoryCache.object(forKey: key as NSString)
+    }
+
+    private func storeCachedArtwork(_ image: NSImage, forKey key: String) {
+        let cost = max(Int(image.size.width * image.size.height * 4), 1)
+        artworkMemoryCache.setObject(image, forKey: key as NSString, cost: cost)
+    }
+
     public func artworkImage(for track: Track) -> NSImage? {
         if let path = track.artworkPath {
-            if let cached = artworkMemoryCache[path] {
+            if let cached = cachedArtwork(forKey: path) {
                 return cached
             }
             if let img = NSImage(contentsOfFile: path) {
-                artworkMemoryCache[path] = img
+                storeCachedArtwork(img, forKey: path)
                 return img
             }
         }
@@ -1188,14 +1242,14 @@ public final class AppState {
 
     public func artworkImage(path: String?, remoteURL: String?) -> NSImage? {
         if let path {
-            if let cached = artworkMemoryCache[path] { return cached }
+            if let cached = cachedArtwork(forKey: path) { return cached }
             if let img = NSImage(contentsOfFile: path) {
-                artworkMemoryCache[path] = img
+                storeCachedArtwork(img, forKey: path)
                 return img
             }
         }
         if let remoteURL {
-            if let cached = artworkMemoryCache[remoteURL] { return cached }
+            if let cached = cachedArtwork(forKey: remoteURL) { return cached }
         }
         return nil
     }
@@ -1347,9 +1401,14 @@ public final class AppState {
     }
 
     private func loadArtwork(for track: Track) async -> NSImage? {
-        if let path = track.artworkPath, let img = NSImage(contentsOfFile: path) {
-            artworkMemoryCache[path] = img
-            return img
+        if let path = track.artworkPath {
+            if let cached = cachedArtwork(forKey: path) {
+                return cached
+            }
+            if let img = NSImage(contentsOfFile: path) {
+                storeCachedArtwork(img, forKey: path)
+                return img
+            }
         }
         if let urlStr = track.artworkURL, let img = await fetchAndCacheImage(urlString: urlStr) {
             return img
@@ -1368,13 +1427,13 @@ public final class AppState {
 
     private func fetchAndCacheImage(urlString: String) async -> NSImage? {
         guard let url = URL(string: urlString) else { return nil }
-        if let cached = artworkMemoryCache[urlString] {
+        if let cached = cachedArtwork(forKey: urlString) {
             return cached
         }
         if let localPath = await artworkCache.fetchAndCache(url: url),
            let img = NSImage(contentsOfFile: localPath) {
-            artworkMemoryCache[urlString] = img
-            artworkMemoryCache[localPath] = img
+            storeCachedArtwork(img, forKey: urlString)
+            storeCachedArtwork(img, forKey: localPath)
             return img
         }
         return nil
@@ -1417,16 +1476,30 @@ public final class AppState {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard let curIdx = self.currentQueueIndex, curIdx + 1 < self.queue.count else { return }
+                self.playGeneration &+= 1
+                let gen = self.playGeneration
+
                 let nextIdx = curIdx + 1
                 self.currentQueueIndex = nextIdx
-                let nextTrack = self.queue[nextIdx]
+                var nextTrack = self.queue[nextIdx]
+                nextTrack.isFavorite = self.favoriteTrackIDs.contains(nextTrack.id)
                 self.currentTrack = nextTrack
                 self.currentTime = 0
+                let snap = self.audioEngine.currentSnapshot()
+                self.duration = snap.duration > 0 ? snap.duration : nextTrack.duration
+                if !snap.formatInfo.codec.isEmpty {
+                    self.formatInfo = snap.formatInfo
+                }
+                self.lyricDocument = LyricDocument()
+                self.activeLyricIndex = nil
                 self.availableQualitiesForCurrentTrack = nextTrack.availableQualities
+                self.currentPlayingQuality = nextTrack.availableQualities.first ?? .original
+                self.updateLyricsAndSystemClock(time: 0)
+
                 let art = await self.loadArtwork(for: nextTrack)
+                guard self.playGeneration == gen else { return }
                 self.currentArtworkImage = art
                 self.themeManager.updateAura(with: art)
-                self.lyricDocument = await self.lyricsCoordinator.loadLyrics(for: nextTrack)
                 self.systemMediaBridge.updateNowPlaying(
                     track: nextTrack,
                     isPlaying: true,
@@ -1434,8 +1507,16 @@ public final class AppState {
                     duration: self.duration,
                     artworkImage: art
                 )
+
+                let doc = await self.lyricsCoordinator.loadLyrics(for: nextTrack)
+                guard self.playGeneration == gen else { return }
+                self.lyricDocument = doc
+                self.updateLyricsAndSystemClock(time: self.currentTime)
+
                 try? await self.store.recordPlayHistory(track: nextTrack)
-                await self.preloadNextIfLocal(gen: self.playGeneration)
+                self.recentlyPlayed = (try? await self.store.fetchRecentlyPlayed(limit: 40)) ?? self.recentlyPlayed
+                guard self.playGeneration == gen else { return }
+                await self.preloadNextIfLocal(gen: gen)
             }
         }
 
@@ -1478,8 +1559,15 @@ public final class AppState {
 
     private func persistSetting<T: Encodable & Sendable>(key: String, value: T) {
         let storeRef = self.store
-        Task {
+        pendingSettingWriters[key] = {
             try? await storeRef.setSetting(key: key, value: value)
+        }
+        guard activeSettingPersistTasks[key] == nil else { return }
+        activeSettingPersistTasks[key] = Task { @MainActor [weak self] in
+            defer { self?.activeSettingPersistTasks.removeValue(forKey: key) }
+            while let self, let writer = self.pendingSettingWriters.removeValue(forKey: key) {
+                await writer()
+            }
         }
     }
 

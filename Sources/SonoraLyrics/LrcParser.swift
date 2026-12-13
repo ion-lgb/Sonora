@@ -2,9 +2,9 @@ import Foundation
 import SonoraCore
 
 public enum LrcParser {
-    private static let lineTimePattern = try! NSRegularExpression(pattern: "\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?(?:-[0-9]+)?\\]")
-    private static let wordTimePattern = try! NSRegularExpression(pattern: "<(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?>")
-    private static let offsetPattern = try! NSRegularExpression(pattern: "\\[offset:\\s*([+-]?\\d+)\\s*\\]", options: .caseInsensitive)
+    private static let lineTimePattern = try? NSRegularExpression(pattern: "\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?(?:-[0-9]+)?\\]")
+    private static let wordTimePattern = try? NSRegularExpression(pattern: "<(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?>")
+    private static let offsetPattern = try? NSRegularExpression(pattern: "\\[offset:\\s*([+-]?\\d+)\\s*\\]", options: .caseInsensitive)
 
     public static func parse(payload: LyricPayload) -> LyricDocument {
         parse(
@@ -93,23 +93,24 @@ public enum LrcParser {
             let nsLine = line as NSString
             let fullRange = NSRange(location: 0, length: nsLine.length)
 
-            if let offsetMatch = offsetPattern.firstMatch(in: line, range: fullRange),
+            if let offsetMatch = offsetPattern?.firstMatch(in: line, range: fullRange),
                offsetMatch.numberOfRanges >= 2 {
                 let numStr = nsLine.substring(with: offsetMatch.range(at: 1))
                 offsetMs = Int(numStr) ?? offsetMs
                 continue
             }
 
-            let matches = lineTimePattern.matches(in: line, range: fullRange)
-            if matches.isEmpty { continue }
+            let matches = lineTimePattern?.matches(in: line, range: fullRange) ?? []
+            guard let lastMatch = matches.last else { continue }
 
-            let lastEnd = matches.last!.range.upperBound
+            let lastEnd = lastMatch.range.upperBound
             let rawTextPart = nsLine.substring(from: lastEnd).trimmingCharacters(in: .whitespaces)
 
             let timestamps = matches.compactMap { parseTimestampMatch($0, in: nsLine) }
             let words = parseWordTimestamps(in: rawTextPart)
-            let cleanText = wordTimePattern
+            let cleanText = (wordTimePattern?
                 .stringByReplacingMatches(in: rawTextPart, range: NSRange(location: 0, length: (rawTextPart as NSString).length), withTemplate: "")
+                ?? rawTextPart)
                 .trimmingCharacters(in: .whitespaces)
 
             if cleanText.isEmpty && timestamps.count > 1 {
@@ -142,7 +143,7 @@ public enum LrcParser {
 
     private static func parseWordTimestamps(in text: String) -> [LyricWord] {
         let ns = text as NSString
-        let matches = wordTimePattern.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        let matches = wordTimePattern?.matches(in: text, range: NSRange(location: 0, length: ns.length)) ?? []
         guard !matches.isEmpty else { return [] }
 
         var words: [LyricWord] = []

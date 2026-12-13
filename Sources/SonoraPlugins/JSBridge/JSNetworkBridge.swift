@@ -1,9 +1,105 @@
 import Foundation
 @preconcurrency import JavaScriptCore
 
+private final class JSBoundedSessionDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private struct TaskState {
+        var data = Data()
+        var response: URLResponse?
+        var exceededLimit = false
+        let maxBytes: Int
+        let completion: @Sendable (Data?, URLResponse?, Error?) -> Void
+    }
+
+    private let lock = NSLock()
+    private var states: [Int: TaskState] = [:]
+
+    func register(
+        taskIdentifier: Int,
+        maxBytes: Int,
+        completion: @escaping @Sendable (Data?, URLResponse?, Error?) -> Void
+    ) {
+        lock.withLock {
+            states[taskIdentifier] = TaskState(maxBytes: maxBytes, completion: completion)
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let scheme = request.url?.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        let shouldCancel = lock.withLock { () -> Bool in
+            guard var state = states[dataTask.taskIdentifier] else { return false }
+            state.response = response
+            if response.expectedContentLength > Int64(state.maxBytes) {
+                state.exceededLimit = true
+                states[dataTask.taskIdentifier] = state
+                return true
+            }
+            states[dataTask.taskIdentifier] = state
+            return false
+        }
+        completionHandler(shouldCancel ? .cancel : .allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        let shouldCancel = lock.withLock { () -> Bool in
+            guard var state = states[dataTask.taskIdentifier] else { return false }
+            if state.data.count + data.count > state.maxBytes {
+                state.exceededLimit = true
+                state.data.removeAll(keepingCapacity: false)
+                states[dataTask.taskIdentifier] = state
+                return true
+            }
+            state.data.append(data)
+            states[dataTask.taskIdentifier] = state
+            return false
+        }
+        if shouldCancel {
+            dataTask.cancel()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let finished = lock.withLock { states.removeValue(forKey: task.taskIdentifier) }
+        guard let finished else { return }
+        if finished.exceededLimit {
+            let limitErr = NSError(
+                domain: "com.sonora.jsnetwork",
+                code: -1,
+                userInfo: [
+                    NSLocalizedDescriptionKey: "Response body exceeded maximum allowed size (\(finished.maxBytes / (1024 * 1024)) MB)"
+                ]
+            )
+            finished.completion(nil, finished.response, limitErr)
+        } else {
+            finished.completion(finished.data, finished.response, error)
+        }
+    }
+}
+
 final class JSNetworkBridge: @unchecked Sendable {
+    static let maxResponseBytes = 32 * 1024 * 1024
+
     private let vmQueue: DispatchQueue
     private let session: URLSession
+    private let sessionDelegate: JSBoundedSessionDelegate
     private weak var context: JSContext?
     private var inFlightTasks: [String: URLSessionDataTask] = [:]
 
@@ -12,7 +108,13 @@ final class JSNetworkBridge: @unchecked Sendable {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 30
-        self.session = URLSession(configuration: config)
+        let delegate = JSBoundedSessionDelegate()
+        self.sessionDelegate = delegate
+        self.session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+    }
+
+    deinit {
+        session.invalidateAndCancel()
     }
 
     func install(on targetObject: JSValue, in context: JSContext) {
@@ -37,8 +139,10 @@ final class JSNetworkBridge: @unchecked Sendable {
                 callback = callbackVal
             }
 
-            guard let url = URL(string: urlString) else {
-                let err = JSValue(newErrorFromMessage: "Invalid URL: \(urlString)", in: ctx)!
+            guard let url = URL(string: urlString),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" else {
+                let err = JSValue(newErrorFromMessage: "Unsupported or invalid URL (only http/https allowed): \(urlString)", in: ctx)!
                 callback.call(withArguments: [err])
                 return JSValue(undefinedIn: ctx)
             }
@@ -94,7 +198,11 @@ final class JSNetworkBridge: @unchecked Sendable {
                 store.setObject(callback, forKeyedSubscript: taskId as NSString)
             }
 
-            let task = self.session.dataTask(with: req) { [weak self] data, response, error in
+            let task = self.session.dataTask(with: req)
+            self.sessionDelegate.register(
+                taskIdentifier: task.taskIdentifier,
+                maxBytes: Self.maxResponseBytes
+            ) { [weak self] data, response, error in
                 guard let self else { return }
                 let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 200
                 let statusMessage = HTTPURLResponse.localizedString(forStatusCode: statusCode)

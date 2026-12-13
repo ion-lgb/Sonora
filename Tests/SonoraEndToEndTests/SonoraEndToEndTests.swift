@@ -45,8 +45,8 @@ struct SonoraEndToEndTests {
     }
 
     @MainActor
-    private func makeAppState(in dir: URL, enableBuiltInLXCatalog: Bool = true) -> AppState {
-        AppState(
+    private func makeAppState(in dir: URL, enableBuiltInLXCatalog: Bool = true) throws -> AppState {
+        try AppState(
             databaseURL: dir.appendingPathComponent("sonora-e2e.sqlite"),
             artworkDirectoryURL: dir.appendingPathComponent("ArtworkCache", isDirectory: true),
             pluginsDirectoryURL: dir.appendingPathComponent("Plugins", isDirectory: true),
@@ -62,7 +62,7 @@ struct SonoraEndToEndTests {
         let dir = try makeSandboxDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let state1 = makeAppState(in: dir, enableBuiltInLXCatalog: false)
+        let state1 = try makeAppState(in: dir, enableBuiltInLXCatalog: false)
         await state1.bootstrapIfNeeded(attachSystemUI: false)
 
         // Exercise every theme & verify visual tokens + aura extraction
@@ -127,7 +127,7 @@ struct SonoraEndToEndTests {
         try await Task.sleep(for: .milliseconds(250))
 
         // Cold restart: fresh AppState on same SQLite database
-        let state2 = makeAppState(in: dir, enableBuiltInLXCatalog: false)
+        let state2 = try makeAppState(in: dir, enableBuiltInLXCatalog: false)
         await state2.bootstrapIfNeeded(attachSystemUI: false)
 
         #expect(state2.themeManager.selectedTheme == .dark)
@@ -190,7 +190,7 @@ struct SonoraEndToEndTests {
         """
         try cueContent.write(to: musicDir.appendingPathComponent("Studio.cue"), atomically: true, encoding: .utf8)
 
-        let app = makeAppState(in: dir, enableBuiltInLXCatalog: false)
+        let app = try makeAppState(in: dir, enableBuiltInLXCatalog: false)
         await app.bootstrapIfNeeded(attachSystemUI: false)
 
         // Scan folder
@@ -267,7 +267,7 @@ struct SonoraEndToEndTests {
             encoding: .utf8
         )
 
-        let app = makeAppState(in: dir, enableBuiltInLXCatalog: false)
+        let app = try makeAppState(in: dir, enableBuiltInLXCatalog: false)
         await app.bootstrapIfNeeded(attachSystemUI: false)
         app.updateVolume(0.0) // Silent automated test
 
@@ -327,6 +327,25 @@ struct SonoraEndToEndTests {
         app.clearUpNext()
         #expect(app.queue.count == 1)
 
+        // Playing a track absent from contextList appends it instead of pointing index 0 to the wrong track
+        app.play(track: tracks[2], in: [tracks[0], tracks[1]])
+        #expect(app.queue.map(\.id) == ["e2e-1", "e2e-2", "e2e-3"])
+        #expect(app.currentQueueIndex == 2)
+        await waitUntil { app.currentTrack?.id == "e2e-3" && app.playbackState == .playing }
+        #expect(app.currentTrack?.id == "e2e-3")
+
+        // Corrupted database path throws cleanly from AppState.init instead of trapping with try!
+        let badDB = dir.appendingPathComponent("corrupt.sqlite")
+        try Data("not-a-valid-sqlite-database".utf8).write(to: badDB)
+        #expect(throws: Error.self) {
+            _ = try AppState(
+                databaseURL: badDB,
+                artworkDirectoryURL: dir.appendingPathComponent("ArtworkCache2", isDirectory: true),
+                pluginsDirectoryURL: dir.appendingPathComponent("Plugins2", isDirectory: true),
+                enableBuiltInLXCatalog: false
+            )
+        }
+
         // Regression test: SystemMediaBridge MPMediaItemArtwork requestHandler MUST NOT crash when called off main thread!
         let artImage = NSImage(size: NSSize(width: 64, height: 64))
         artImage.lockFocus()
@@ -373,7 +392,7 @@ struct SonoraEndToEndTests {
             "-ac", "2", "-c:a", "flac", flacHiRes.path
         ])
 
-        let app = makeAppState(in: dir, enableBuiltInLXCatalog: false)
+        let app = try makeAppState(in: dir, enableBuiltInLXCatalog: false)
         await app.bootstrapIfNeeded(attachSystemUI: false)
         app.updateVolume(0.0)
 
@@ -463,7 +482,7 @@ struct SonoraEndToEndTests {
         let dir = try makeSandboxDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let app = makeAppState(in: dir, enableBuiltInLXCatalog: true)
+        let app = try makeAppState(in: dir, enableBuiltInLXCatalog: true)
         await app.bootstrapIfNeeded(attachSystemUI: false)
 
         let provider = LXPlatformCatalogProvider()
