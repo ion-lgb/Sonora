@@ -612,7 +612,7 @@ public final class AppState {
         guard let resolved = await pluginManager.resolveAndFetchRemotePlaylist(
             fromShareInput: trimmed,
             preferredPlatform: preferredPlatform,
-            limit: 500
+            limit: 10_000
         ) else {
             playlistImportError = "无法识别该歌单链接或拉取曲目失败，请确认歌单已设为公开（支持网易云、QQ 音乐、酷我、酷狗、咪咕）。"
             return nil
@@ -653,7 +653,7 @@ public final class AppState {
         if let prefetchedTracks, !prefetchedTracks.isEmpty {
             detail = RemotePlaylistDetail(playlist: remote, tracks: prefetchedTracks)
         } else {
-            detail = await pluginManager.fetchRemotePlaylistDetail(playlist: remote, limit: 500)
+            detail = await pluginManager.fetchRemotePlaylistDetail(playlist: remote, limit: 10_000)
         }
 
         do {
@@ -704,7 +704,7 @@ public final class AppState {
             descriptionText: playlist.descriptionText,
             coverURL: playlist.artworkURL
         )
-        let detail = await pluginManager.fetchRemotePlaylistDetail(playlist: seed, limit: 500)
+        let detail = await pluginManager.fetchRemotePlaylistDetail(playlist: seed, limit: 10_000)
 
         // Never wipe existing tracks on a transient network error
         if detail.tracks.isEmpty && playlist.trackCount > 0 {

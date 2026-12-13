@@ -80,7 +80,7 @@ public extension LXPlatformCatalogProvider {
         }
     }
 
-    func fetchPlaylistDetail(playlist: RemotePlaylist, limit: Int = 100) async -> RemotePlaylistDetail {
+    func fetchPlaylistDetail(playlist: RemotePlaylist, limit: Int = 10_000) async -> RemotePlaylistDetail {
         switch playlist.sourceKey.lowercased() {
         case "wy":
             return await fetchNetEasePlaylistDetail(playlist: playlist, limit: limit)
@@ -102,7 +102,7 @@ public extension LXPlatformCatalogProvider {
     func resolveAndFetchPlaylist(
         fromShareInput input: String,
         preferredPlatform: String? = nil,
-        limit: Int = 500
+        limit: Int = 10_000
     ) async -> (detail: RemotePlaylistDetail, resolvedShareURL: String?)? {
         guard let parsed = await resolveShareLink(input: input, preferredPlatform: preferredPlatform) else {
             return nil
@@ -612,23 +612,32 @@ public extension LXPlatformCatalogProvider {
             }
         }
 
-        // 2. Fallback endpoint: u.y.qq.com musicu aiDissInfo
+        // 2. Fallback endpoint: u.y.qq.com musicu aiDissInfo (paginated for large playlists)
         if let tidInt = Int64(playlist.remoteId),
            let url = URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg") {
-            let payload: [String: Any] = [
-                "req_0": [
-                    "module": "music.srfDissInfo.aiDissInfo",
-                    "method": "uniform_get_Dissinfo",
-                    "param": [
-                        "disstid": tidInt,
-                        "userinfo": 1,
-                        "tag": 1,
-                        "song_begin": 0,
-                        "song_num": limit
+            let pageSize = 300
+            var begin = 0
+            var allTracks: [Track] = []
+            var updated = playlist
+
+            for _ in 0..<40 {
+                let remaining = limit - allTracks.count
+                if remaining <= 0 { break }
+                let requestNum = min(pageSize, remaining)
+                let payload: [String: Any] = [
+                    "req_0": [
+                        "module": "music.srfDissInfo.aiDissInfo",
+                        "method": "uniform_get_Dissinfo",
+                        "param": [
+                            "disstid": tidInt,
+                            "userinfo": begin == 0 ? 1 : 0,
+                            "tag": begin == 0 ? 1 : 0,
+                            "song_begin": begin,
+                            "song_num": requestNum
+                        ]
                     ]
                 ]
-            ]
-            if let body = try? JSONSerialization.data(withJSONObject: payload) {
+                guard let body = try? JSONSerialization.data(withJSONObject: payload) else { break }
                 var req = URLRequest(url: url)
                 req.httpMethod = "POST"
                 req.httpBody = body
@@ -636,58 +645,69 @@ public extension LXPlatformCatalogProvider {
                 req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
                 req.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-                if let json = await fetchJSONDictionary(req),
-                   let req0 = json["req_0"] as? [String: Any],
-                   let data = req0["data"] as? [String: Any],
-                   let songs = data["songlist"] as? [[String: Any]],
-                   !songs.isEmpty {
-                    var updated = playlist
-                    if let dirinfo = data["dirinfo"] as? [String: Any] {
-                        if let title = dirinfo["title"] as? String, !title.isEmpty {
-                            updated.title = decodeHTMLEntities(title)
-                        }
-                        if let picurl = dirinfo["picurl"] as? String, !picurl.isEmpty {
-                            updated.coverURL = upgradeToHTTPS(picurl)
-                        }
-                        if let nick = (dirinfo["creator"] as? [String: Any])?["nick"] as? String, !nick.isEmpty {
-                            updated.creator = decodeHTMLEntities(nick)
-                        }
-                        if let desc = dirinfo["desc"] as? String, !desc.isEmpty {
-                            updated.descriptionText = stripHTMLTags(decodeHTMLEntities(desc))
-                        }
-                    }
-                    updated.trackCount = songs.count
-
-                    let tracks: [Track] = songs.compactMap { item in
-                        guard let mid = item["mid"] as? String, !mid.isEmpty else { return nil }
-                        let title = decodeHTMLEntities((item["name"] as? String) ?? "")
-                        guard !title.isEmpty else { return nil }
-                        let singers = (item["singer"] as? [[String: Any]] ?? [])
-                            .compactMap { $0["name"] as? String }
-                            .joined(separator: " / ")
-                        let albumDict = item["album"] as? [String: Any]
-                        let album = decodeHTMLEntities((albumDict?["name"] as? String) ?? "QQ 音乐")
-                        let albumMid = (albumDict?["mid"] as? String) ?? ""
-                        let coverURL = albumMid.isEmpty ? nil : "https://y.gtimg.cn/music/photo_new/T002R500x500M000\(albumMid).jpg"
-                        let interval = Double(item["interval"] as? Int ?? 0)
-                        let numericId = item["id"].map { "\($0)" } ?? ""
-
-                        return Track(
-                            id: "remote:tx:\(mid)",
-                            title: title,
-                            artist: singers.isEmpty ? "未知艺人" : singers,
-                            album: album.isEmpty ? "QQ 音乐" : album,
-                            duration: interval,
-                            sourceKind: .remotePlugin,
-                            sourceKey: "tx",
-                            remoteId: mid,
-                            artworkURL: coverURL,
-                            availableQualities: [],
-                            extraMetadata: ["songmid": mid, "numericId": numericId]
-                        )
-                    }
-                    return RemotePlaylistDetail(playlist: updated, tracks: tracks)
+                guard let json = await fetchJSONDictionary(req),
+                      let req0 = json["req_0"] as? [String: Any],
+                      let data = req0["data"] as? [String: Any],
+                      let songs = data["songlist"] as? [[String: Any]],
+                      !songs.isEmpty else {
+                    break
                 }
+
+                if begin == 0, let dirinfo = data["dirinfo"] as? [String: Any] {
+                    if let title = dirinfo["title"] as? String, !title.isEmpty {
+                        updated.title = decodeHTMLEntities(title)
+                    }
+                    if let picurl = dirinfo["picurl"] as? String, !picurl.isEmpty {
+                        updated.coverURL = upgradeToHTTPS(picurl)
+                    }
+                    if let nick = (dirinfo["creator"] as? [String: Any])?["nick"] as? String, !nick.isEmpty {
+                        updated.creator = decodeHTMLEntities(nick)
+                    }
+                    if let desc = dirinfo["desc"] as? String, !desc.isEmpty {
+                        updated.descriptionText = stripHTMLTags(decodeHTMLEntities(desc))
+                    }
+                }
+
+                let pageTracks: [Track] = songs.compactMap { item in
+                    guard let mid = item["mid"] as? String, !mid.isEmpty else { return nil }
+                    let title = decodeHTMLEntities((item["name"] as? String) ?? "")
+                    guard !title.isEmpty else { return nil }
+                    let singers = (item["singer"] as? [[String: Any]] ?? [])
+                        .compactMap { $0["name"] as? String }
+                        .joined(separator: " / ")
+                    let albumDict = item["album"] as? [String: Any]
+                    let album = decodeHTMLEntities((albumDict?["name"] as? String) ?? "QQ 音乐")
+                    let albumMid = (albumDict?["mid"] as? String) ?? ""
+                    let coverURL = albumMid.isEmpty ? nil : "https://y.gtimg.cn/music/photo_new/T002R500x500M000\(albumMid).jpg"
+                    let interval = Double(item["interval"] as? Int ?? 0)
+                    let numericId = item["id"].map { "\($0)" } ?? ""
+
+                    return Track(
+                        id: "remote:tx:\(mid)",
+                        title: title,
+                        artist: singers.isEmpty ? "未知艺人" : singers,
+                        album: album.isEmpty ? "QQ 音乐" : album,
+                        duration: interval,
+                        sourceKind: .remotePlugin,
+                        sourceKey: "tx",
+                        remoteId: mid,
+                        artworkURL: coverURL,
+                        availableQualities: [],
+                        extraMetadata: ["songmid": mid, "numericId": numericId]
+                    )
+                }
+                allTracks.append(contentsOf: pageTracks)
+
+                let totalSongs = (data["total_song_num"] as? Int) ?? 0
+                begin += songs.count
+                if songs.count < requestNum || (totalSongs > 0 && begin >= totalSongs) {
+                    break
+                }
+            }
+
+            if !allTracks.isEmpty {
+                updated.trackCount = allTracks.count
+                return RemotePlaylistDetail(playlist: updated, tracks: allTracks)
             }
         }
 
@@ -748,79 +768,97 @@ public extension LXPlatformCatalogProvider {
     }
 
     private func fetchKuwoPlaylistDetail(playlist: RemotePlaylist, limit: Int) async -> RemotePlaylistDetail {
-        var comps = URLComponents(string: "https://nplserver.kuwo.cn/pl.svc")
-        comps?.queryItems = [
-            URLQueryItem(name: "op", value: "getlistinfo"),
-            URLQueryItem(name: "pid", value: playlist.remoteId),
-            URLQueryItem(name: "pn", value: "0"),
-            URLQueryItem(name: "rn", value: String(limit)),
-            URLQueryItem(name: "encode", value: "utf8"),
-            URLQueryItem(name: "keyset", value: "pl2012"),
-            URLQueryItem(name: "identity", value: "kuwo"),
-            URLQueryItem(name: "pcmp4", value: "1"),
-            URLQueryItem(name: "vipver", value: "MUSIC_9.0.5.0_W1"),
-            URLQueryItem(name: "newver", value: "1")
-        ]
-        guard let url = comps?.url else {
-            return RemotePlaylistDetail(playlist: playlist, tracks: [])
-        }
-        var req = URLRequest(url: url)
-        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
-        req.setValue("https://www.kuwo.cn/", forHTTPHeaderField: "Referer")
-
-        guard let json = await fetchJSONDictionary(req),
-              let list = json["musiclist"] as? [[String: Any]] else {
-            return RemotePlaylistDetail(playlist: playlist, tracks: [])
-        }
-
+        let pageSize = 300
         var updated = playlist
-        if let title = json["title"] as? String, !title.isEmpty {
-            updated.title = decodeHTMLEntities(title)
-        }
-        if let pic = (json["pic"] as? String ?? json["pic200"] as? String), !pic.isEmpty {
-            updated.coverURL = upgradeToHTTPS(pic)
-        }
-        if let uname = json["uname"] as? String, !uname.isEmpty {
-            updated.creator = decodeHTMLEntities(uname)
-        }
-        if let info = json["info"] as? String, !info.isEmpty {
-            updated.descriptionText = decodeHTMLEntities(info)
-        }
-        updated.trackCount = list.count
+        var allTracks: [Track] = []
+        var seenIds = Set<String>()
 
-        let tracks: [Track] = list.compactMap { item in
-            guard let rawId = item["id"] else { return nil }
-            let rid = "\(rawId)".replacingOccurrences(of: "MUSIC_", with: "")
-            guard !rid.isEmpty else { return nil }
-            let title = decodeHTMLEntities((item["name"] as? String) ?? "")
-            guard !title.isEmpty else { return nil }
-            let artist = decodeHTMLEntities((item["artist"] as? String) ?? "未知艺人")
-                .replacingOccurrences(of: "&", with: " / ")
-            let album = decodeHTMLEntities((item["album"] as? String) ?? "未知专辑")
-            let dur = Double((item["duration"] as? String) ?? "") ?? Double(item["duration"] as? Int ?? 0)
-            let rawPic = ((item["albumpic"] as? String)?.isEmpty == false ? (item["albumpic"] as? String) : nil)
-                ?? ((item["musicPic"] as? String)?.isEmpty == false ? (item["musicPic"] as? String) : nil)
-                ?? ((item["artistPic"] as? String)?.isEmpty == false ? (item["artistPic"] as? String) : nil)
-            let normalizedPic = rawPic.map {
-                upgradeToHTTPS($0.replacingOccurrences(of: "http://img1.kwcdn.kuwo.cn/", with: "https://img2.kuwo.cn/"))
+        for page in 0..<40 {
+            let remaining = limit - allTracks.count
+            if remaining <= 0 { break }
+            let rn = min(pageSize, remaining)
+
+            var comps = URLComponents(string: "https://nplserver.kuwo.cn/pl.svc")
+            comps?.queryItems = [
+                URLQueryItem(name: "op", value: "getlistinfo"),
+                URLQueryItem(name: "pid", value: playlist.remoteId),
+                URLQueryItem(name: "pn", value: String(page)),
+                URLQueryItem(name: "rn", value: String(rn)),
+                URLQueryItem(name: "encode", value: "utf8"),
+                URLQueryItem(name: "keyset", value: "pl2012"),
+                URLQueryItem(name: "identity", value: "kuwo"),
+                URLQueryItem(name: "pcmp4", value: "1"),
+                URLQueryItem(name: "vipver", value: "MUSIC_9.0.5.0_W1"),
+                URLQueryItem(name: "newver", value: "1")
+            ]
+            guard let url = comps?.url else { break }
+            var req = URLRequest(url: url)
+            req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+            req.setValue("https://www.kuwo.cn/", forHTTPHeaderField: "Referer")
+
+            guard let json = await fetchJSONDictionary(req),
+                  let list = json["musiclist"] as? [[String: Any]],
+                  !list.isEmpty else {
+                break
             }
 
-            return Track(
-                id: "remote:kw:\(rid)",
-                title: title,
-                artist: artist.isEmpty ? "未知艺人" : artist,
-                album: album.isEmpty ? "未知专辑" : album,
-                duration: dur,
-                sourceKind: .remotePlugin,
-                sourceKey: "kw",
-                remoteId: rid,
-                artworkURL: normalizedPic,
-                availableQualities: [],
-                extraMetadata: ["songmid": rid]
-            )
+            if page == 0 {
+                if let title = json["title"] as? String, !title.isEmpty {
+                    updated.title = decodeHTMLEntities(title)
+                }
+                if let pic = (json["pic"] as? String ?? json["pic200"] as? String), !pic.isEmpty {
+                    updated.coverURL = upgradeToHTTPS(pic)
+                }
+                if let uname = json["uname"] as? String, !uname.isEmpty {
+                    updated.creator = decodeHTMLEntities(uname)
+                }
+                if let info = json["info"] as? String, !info.isEmpty {
+                    updated.descriptionText = decodeHTMLEntities(info)
+                }
+            }
+
+            for item in list {
+                guard let rawId = item["id"] else { continue }
+                let rid = "\(rawId)".replacingOccurrences(of: "MUSIC_", with: "")
+                guard !rid.isEmpty, seenIds.insert(rid).inserted else { continue }
+                let title = decodeHTMLEntities((item["name"] as? String) ?? "")
+                guard !title.isEmpty else { continue }
+                let artist = decodeHTMLEntities((item["artist"] as? String) ?? "未知艺人")
+                    .replacingOccurrences(of: "&", with: " / ")
+                let album = decodeHTMLEntities((item["album"] as? String) ?? "未知专辑")
+                let dur = Double((item["duration"] as? String) ?? "") ?? Double(item["duration"] as? Int ?? 0)
+                let rawPic = ((item["albumpic"] as? String)?.isEmpty == false ? (item["albumpic"] as? String) : nil)
+                    ?? ((item["musicPic"] as? String)?.isEmpty == false ? (item["musicPic"] as? String) : nil)
+                    ?? ((item["artistPic"] as? String)?.isEmpty == false ? (item["artistPic"] as? String) : nil)
+                let normalizedPic = rawPic.map {
+                    upgradeToHTTPS($0.replacingOccurrences(of: "http://img1.kwcdn.kuwo.cn/", with: "https://img2.kuwo.cn/"))
+                }
+
+                allTracks.append(
+                    Track(
+                        id: "remote:kw:\(rid)",
+                        title: title,
+                        artist: artist.isEmpty ? "未知艺人" : artist,
+                        album: album.isEmpty ? "未知专辑" : album,
+                        duration: dur,
+                        sourceKind: .remotePlugin,
+                        sourceKey: "kw",
+                        remoteId: rid,
+                        artworkURL: normalizedPic,
+                        availableQualities: [],
+                        extraMetadata: ["songmid": rid]
+                    )
+                )
+            }
+
+            let totalCount = Int((json["total"] as? String) ?? "") ?? (json["total"] as? Int ?? 0)
+            if list.count < rn || (totalCount > 0 && allTracks.count >= totalCount) {
+                break
+            }
         }
 
-        return RemotePlaylistDetail(playlist: updated, tracks: tracks)
+        updated.trackCount = allTracks.count
+        return RemotePlaylistDetail(playlist: updated, tracks: allTracks)
     }
 
     // MARK: - Kugou Music (kg)
@@ -877,71 +915,87 @@ public extension LXPlatformCatalogProvider {
     }
 
     private func fetchKugouPlaylistDetail(playlist: RemotePlaylist, limit: Int) async -> RemotePlaylistDetail {
-        var comps = URLComponents(string: "http://mobilecdn.kugou.com/api/v3/special/song")
-        comps?.queryItems = [
-            URLQueryItem(name: "plat", value: "0"),
-            URLQueryItem(name: "page", value: "1"),
-            URLQueryItem(name: "pagesize", value: String(limit)),
-            URLQueryItem(name: "version", value: "9108"),
-            URLQueryItem(name: "specialid", value: playlist.remoteId)
-        ]
-        guard let url = comps?.url else {
-            return RemotePlaylistDetail(playlist: playlist, tracks: [])
-        }
-        var req = URLRequest(url: url)
-        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        let pageSize = 300
+        var allTracks: [Track] = []
+        var seenHashes = Set<String>()
 
-        guard let json = await fetchJSONDictionary(req),
-              let data = json["data"] as? [String: Any],
-              let list = data["info"] as? [[String: Any]] else {
-            return RemotePlaylistDetail(playlist: playlist, tracks: [])
-        }
+        for page in 1...40 {
+            let remaining = limit - allTracks.count
+            if remaining <= 0 { break }
+            let reqSize = min(pageSize, remaining)
 
-        let tracks: [Track] = list.compactMap { item in
-            guard let hash = item["hash"] as? String, !hash.isEmpty else { return nil }
-            let filename = decodeHTMLEntities((item["filename"] as? String) ?? "")
-            guard !filename.isEmpty else { return nil }
+            var comps = URLComponents(string: "http://mobilecdn.kugou.com/api/v3/special/song")
+            comps?.queryItems = [
+                URLQueryItem(name: "plat", value: "0"),
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "pagesize", value: String(reqSize)),
+                URLQueryItem(name: "version", value: "9108"),
+                URLQueryItem(name: "specialid", value: playlist.remoteId)
+            ]
+            guard let url = comps?.url else { break }
+            var req = URLRequest(url: url)
+            req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
 
-            let (artist, title): (String, String) = {
-                if let sepRange = filename.range(of: " - ") {
-                    let a = String(filename[..<sepRange.lowerBound]).trimmingCharacters(in: .whitespaces)
-                    let t = String(filename[sepRange.upperBound...]).trimmingCharacters(in: .whitespaces)
-                    return (a.isEmpty ? "未知艺人" : a, t.isEmpty ? filename : t)
+            guard let json = await fetchJSONDictionary(req),
+                  let data = json["data"] as? [String: Any],
+                  let list = data["info"] as? [[String: Any]],
+                  !list.isEmpty else {
+                break
+            }
+
+            for item in list {
+                guard let hash = item["hash"] as? String, !hash.isEmpty, seenHashes.insert(hash).inserted else { continue }
+                let filename = decodeHTMLEntities((item["filename"] as? String) ?? "")
+                guard !filename.isEmpty else { continue }
+
+                let (artist, title): (String, String) = {
+                    if let sepRange = filename.range(of: " - ") {
+                        let a = String(filename[..<sepRange.lowerBound]).trimmingCharacters(in: .whitespaces)
+                        let t = String(filename[sepRange.upperBound...]).trimmingCharacters(in: .whitespaces)
+                        return (a.isEmpty ? "未知艺人" : a, t.isEmpty ? filename : t)
+                    }
+                    return ("未知艺人", filename)
+                }()
+
+                let album = decodeHTMLEntities((item["remark"] as? String) ?? "酷狗音乐")
+                let duration = Double(item["duration"] as? Int ?? 0)
+
+                var coverURL: String?
+                if let trans = item["trans_param"] as? [String: Any],
+                   let unionCover = trans["union_cover"] as? String,
+                   !unionCover.isEmpty {
+                    coverURL = normalizeKugouImageURL(unionCover)
                 }
-                return ("未知艺人", filename)
-            }()
 
-            let album = decodeHTMLEntities((item["remark"] as? String) ?? "酷狗音乐")
-            let duration = Double(item["duration"] as? Int ?? 0)
+                var extra: [String: String] = ["hash": hash]
+                if let albumId = item["album_id"] as? String, !albumId.isEmpty {
+                    extra["albumId"] = albumId
+                }
+                if let sqHash = item["sqhash"] as? String, !sqHash.isEmpty {
+                    extra["sqhash"] = sqHash
+                }
 
-            var coverURL: String?
-            if let trans = item["trans_param"] as? [String: Any],
-               let unionCover = trans["union_cover"] as? String,
-               !unionCover.isEmpty {
-                coverURL = normalizeKugouImageURL(unionCover)
+                allTracks.append(
+                    Track(
+                        id: "remote:kg:\(hash)",
+                        title: title,
+                        artist: artist,
+                        album: album.isEmpty ? "酷狗音乐" : album,
+                        duration: duration,
+                        sourceKind: .remotePlugin,
+                        sourceKey: "kg",
+                        remoteId: hash,
+                        artworkURL: coverURL,
+                        availableQualities: [],
+                        extraMetadata: extra
+                    )
+                )
             }
 
-            var extra: [String: String] = ["hash": hash]
-            if let albumId = item["album_id"] as? String, !albumId.isEmpty {
-                extra["albumId"] = albumId
+            let totalCount = (data["total"] as? Int) ?? 0
+            if list.count < reqSize || (totalCount > 0 && allTracks.count >= totalCount) {
+                break
             }
-            if let sqHash = item["sqhash"] as? String, !sqHash.isEmpty {
-                extra["sqhash"] = sqHash
-            }
-
-            return Track(
-                id: "remote:kg:\(hash)",
-                title: title,
-                artist: artist,
-                album: album.isEmpty ? "酷狗音乐" : album,
-                duration: duration,
-                sourceKind: .remotePlugin,
-                sourceKey: "kg",
-                remoteId: hash,
-                artworkURL: coverURL,
-                availableQualities: [],
-                extraMetadata: extra
-            )
         }
 
         var updated = playlist
@@ -966,8 +1020,8 @@ public extension LXPlatformCatalogProvider {
                 }
             }
         }
-        updated.trackCount = tracks.count
-        return RemotePlaylistDetail(playlist: updated, tracks: tracks)
+        updated.trackCount = allTracks.count
+        return RemotePlaylistDetail(playlist: updated, tracks: allTracks)
     }
 
     // MARK: - Migu Music (mg)
@@ -1019,58 +1073,76 @@ public extension LXPlatformCatalogProvider {
     }
 
     private func fetchMiguPlaylistDetail(playlist: RemotePlaylist, limit: Int) async -> RemotePlaylistDetail {
-        var comps = URLComponents(string: "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/user/queryMusicListSongs.do")
-        comps?.queryItems = [
-            URLQueryItem(name: "musicListId", value: playlist.remoteId),
-            URLQueryItem(name: "pageNo", value: "1"),
-            URLQueryItem(name: "pageSize", value: String(limit))
-        ]
-        guard let url = comps?.url else {
-            return RemotePlaylistDetail(playlist: playlist, tracks: [])
-        }
-        var req = URLRequest(url: url)
-        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
-        req.setValue("https://music.migu.cn/", forHTTPHeaderField: "Referer")
+        let pageSize = 200
+        var allTracks: [Track] = []
+        var seenIds = Set<String>()
 
-        guard let json = await fetchJSONDictionary(req),
-              let list = json["list"] as? [[String: Any]] else {
-            return RemotePlaylistDetail(playlist: playlist, tracks: [])
-        }
+        for page in 1...50 {
+            let remaining = limit - allTracks.count
+            if remaining <= 0 { break }
+            let reqSize = min(pageSize, remaining)
 
-        let tracks: [Track] = list.compactMap { item in
-            let songId = (item["songId"] as? String) ?? ""
-            let contentId = (item["contentId"] as? String) ?? ""
-            let copyrightId = (item["copyrightId"] as? String) ?? ""
-            let primaryId = !songId.isEmpty ? songId : (!contentId.isEmpty ? contentId : copyrightId)
-            guard !primaryId.isEmpty else { return nil }
+            var comps = URLComponents(string: "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/user/queryMusicListSongs.do")
+            comps?.queryItems = [
+                URLQueryItem(name: "musicListId", value: playlist.remoteId),
+                URLQueryItem(name: "pageNo", value: String(page)),
+                URLQueryItem(name: "pageSize", value: String(reqSize))
+            ]
+            guard let url = comps?.url else { break }
+            var req = URLRequest(url: url)
+            req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+            req.setValue("https://music.migu.cn/", forHTTPHeaderField: "Referer")
 
-            let title = decodeHTMLEntities((item["songName"] as? String) ?? "")
-            guard !title.isEmpty else { return nil }
-            let artist = decodeHTMLEntities((item["singer"] as? String) ?? "未知艺人")
-            let album = decodeHTMLEntities((item["album"] as? String) ?? "咪咕音乐")
-            let rawImg = ((item["albumImgs"] as? [[String: Any]])?.first?["img"] as? String) ?? ""
-            let coverURL = rawImg.isEmpty ? nil : upgradeToHTTPS(rawImg)
-
-            var extra: [String: String] = ["id": primaryId]
-            if !copyrightId.isEmpty { extra["copyrightId"] = copyrightId }
-            if !contentId.isEmpty { extra["contentId"] = contentId }
-            if let lrc = item["lrcUrl"] as? String, !lrc.isEmpty {
-                extra["lyricUrl"] = upgradeToHTTPS(lrc)
+            guard let json = await fetchJSONDictionary(req),
+                  let list = json["list"] as? [[String: Any]],
+                  !list.isEmpty else {
+                break
             }
 
-            return Track(
-                id: "remote:mg:\(primaryId)",
-                title: title,
-                artist: artist.isEmpty ? "未知艺人" : artist,
-                album: album.isEmpty ? "咪咕音乐" : album,
-                duration: 0,
-                sourceKind: .remotePlugin,
-                sourceKey: "mg",
-                remoteId: primaryId,
-                artworkURL: coverURL,
-                availableQualities: [],
-                extraMetadata: extra
-            )
+            var addedThisPage = 0
+            for item in list {
+                let songId = (item["songId"] as? String) ?? ""
+                let contentId = (item["contentId"] as? String) ?? ""
+                let copyrightId = (item["copyrightId"] as? String) ?? ""
+                let primaryId = !songId.isEmpty ? songId : (!contentId.isEmpty ? contentId : copyrightId)
+                guard !primaryId.isEmpty, seenIds.insert(primaryId).inserted else { continue }
+
+                let title = decodeHTMLEntities((item["songName"] as? String) ?? "")
+                guard !title.isEmpty else { continue }
+                let artist = decodeHTMLEntities((item["singer"] as? String) ?? "未知艺人")
+                let album = decodeHTMLEntities((item["album"] as? String) ?? "咪咕音乐")
+                let rawImg = ((item["albumImgs"] as? [[String: Any]])?.first?["img"] as? String) ?? ""
+                let coverURL = rawImg.isEmpty ? nil : upgradeToHTTPS(rawImg)
+
+                var extra: [String: String] = ["id": primaryId]
+                if !copyrightId.isEmpty { extra["copyrightId"] = copyrightId }
+                if !contentId.isEmpty { extra["contentId"] = contentId }
+                if let lrc = item["lrcUrl"] as? String, !lrc.isEmpty {
+                    extra["lyricUrl"] = upgradeToHTTPS(lrc)
+                }
+
+                allTracks.append(
+                    Track(
+                        id: "remote:mg:\(primaryId)",
+                        title: title,
+                        artist: artist.isEmpty ? "未知艺人" : artist,
+                        album: album.isEmpty ? "咪咕音乐" : album,
+                        duration: 0,
+                        sourceKind: .remotePlugin,
+                        sourceKey: "mg",
+                        remoteId: primaryId,
+                        artworkURL: coverURL,
+                        availableQualities: [],
+                        extraMetadata: extra
+                    )
+                )
+                addedThisPage += 1
+            }
+
+            let totalCount = (json["totalCount"] as? Int) ?? Int((json["totalCount"] as? String) ?? "") ?? 0
+            if addedThisPage == 0 || list.count < reqSize || (totalCount > 0 && allTracks.count >= totalCount) {
+                break
+            }
         }
 
         var updated = playlist
@@ -1096,8 +1168,8 @@ public extension LXPlatformCatalogProvider {
                 }
             }
         }
-        updated.trackCount = tracks.count
-        return RemotePlaylistDetail(playlist: updated, tracks: tracks)
+        updated.trackCount = allTracks.count
+        return RemotePlaylistDetail(playlist: updated, tracks: allTracks)
     }
 
     // MARK: - Utilities

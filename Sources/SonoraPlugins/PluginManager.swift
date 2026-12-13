@@ -364,14 +364,14 @@ public actor PluginManager {
         await lxCatalogProvider.fetchPlaylists(platform: platform, tagValue: tagValue, page: page, limit: limit)
     }
 
-    public func fetchRemotePlaylistDetail(playlist: RemotePlaylist, limit: Int = 500) async -> RemotePlaylistDetail {
+    public func fetchRemotePlaylistDetail(playlist: RemotePlaylist, limit: Int = 10_000) async -> RemotePlaylistDetail {
         await lxCatalogProvider.fetchPlaylistDetail(playlist: playlist, limit: limit)
     }
 
     public func resolveAndFetchRemotePlaylist(
         fromShareInput input: String,
         preferredPlatform: String? = nil,
-        limit: Int = 500
+        limit: Int = 10_000
     ) async -> (detail: RemotePlaylistDetail, resolvedShareURL: String?)? {
         await lxCatalogProvider.resolveAndFetchPlaylist(
             fromShareInput: input,
