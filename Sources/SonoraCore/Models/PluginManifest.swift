@@ -87,6 +87,31 @@ public struct InstalledPluginRecord: Identifiable, Codable, Sendable, Hashable {
     }
 }
 
+public struct PluginUpdateAlert: Identifiable, Codable, Sendable, Hashable {
+    public var id: String { pluginId }
+    public var pluginId: String
+    public var log: String
+    public var updateURL: String?
+    public var receivedAt: Date
+
+    public init(
+        pluginId: String,
+        log: String,
+        updateURL: String? = nil,
+        receivedAt: Date = Date()
+    ) {
+        self.pluginId = pluginId
+        self.log = log
+        self.updateURL = updateURL
+        self.receivedAt = receivedAt
+    }
+}
+
+public enum PluginRemoteUpdateOutcome: Sendable {
+    case updatedInPlace(InstalledPluginRecord)
+    case webPageRequired(URL)
+}
+
 public struct PluginDiagnosticLog: Identifiable, Codable, Sendable, Hashable {
     public enum Level: String, Codable, Sendable {
         case info
@@ -183,6 +208,7 @@ public enum PluginError: LocalizedError, Sendable {
     case scriptExecutionFailed(String)
     case invalidStreamURL(String)
     case noActiveStreamSource
+    case remoteUpdateFailed(String)
 
     public var errorDescription: String? {
         switch self {
@@ -201,6 +227,8 @@ public enum PluginError: LocalizedError, Sendable {
             return "插件返回了无效音频地址：\(url)"
         case .noActiveStreamSource:
             return "未启用任何可用于解析在线歌曲的音源插件，请在插件中心导入并启用 LX 自定义源脚本。"
+        case .remoteUpdateFailed(let reason):
+            return "远程更新音源失败：\(reason)"
         }
     }
 }

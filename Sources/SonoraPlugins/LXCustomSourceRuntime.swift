@@ -19,7 +19,8 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
     private var _capabilities: [SourcePlatformCapability] = []
     private var _supportedSources: [String: [AudioQuality]] = [:]
     private var _logs: [PluginDiagnosticLog] = []
-    private var _updateAlertMessage: String?
+    private var _updateAlert: PluginUpdateAlert?
+    private var _onUpdateAlert: (@Sendable (PluginUpdateAlert) -> Void)?
 
     public var capabilities: [SourcePlatformCapability] {
         stateLock.withLock { _capabilities }
@@ -33,8 +34,18 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
         stateLock.withLock { _logs }
     }
 
+    public var updateAlert: PluginUpdateAlert? {
+        stateLock.withLock { _updateAlert }
+    }
+
     public var updateAlertMessage: String? {
-        stateLock.withLock { _updateAlertMessage }
+        stateLock.withLock { _updateAlert?.log }
+    }
+
+    public func setOnUpdateAlert(_ handler: (@Sendable (PluginUpdateAlert) -> Void)?) {
+        stateLock.withLock {
+            _onUpdateAlert = handler
+        }
     }
 
     public init(id: String, script: String, fallbackName: String = "LX 自定义音源") {
@@ -131,11 +142,34 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                         self.appendLog(level: .info, message: "初始化成功，支持平台：\(parsedCaps.map(\.sourceKey).joined(separator: ", "))")
                         resumeBox.resume(returning: parsedCaps)
                     } else if eventName == "updateAlert" {
-                        if let dict = dataVal.toDictionary(), let logText = dict["log"] as? String {
-                            self.stateLock.withLock {
-                                self._updateAlertMessage = logText
+                        if let dict = dataVal.toDictionary() {
+                            let logText = (dict["log"] as? String)?
+                                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            let rawURL = (
+                                dict["updateUrl"] as? String
+                                ?? dict["updateURL"] as? String
+                                ?? dict["url"] as? String
+                            )?.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let updateURL = (rawURL?.isEmpty == false) ? rawURL : nil
+                            if !logText.isEmpty || updateURL != nil {
+                                let displayLog = logText.isEmpty ? "发现新版本音源脚本" : logText
+                                let alert = PluginUpdateAlert(
+                                    pluginId: self.id,
+                                    log: displayLog,
+                                    updateURL: updateURL
+                                )
+                                let callback = self.stateLock.withLock { () -> (@Sendable (PluginUpdateAlert) -> Void)? in
+                                    self._updateAlert = alert
+                                    return self._onUpdateAlert
+                                }
+                                if let updateURL {
+                                    let safeURL = Self.redactSensitiveQuery(in: updateURL)
+                                    self.appendLog(level: .info, message: "源更新提示：\(displayLog)（更新地址：\(safeURL)）")
+                                } else {
+                                    self.appendLog(level: .info, message: "源更新提示：\(displayLog)")
+                                }
+                                callback?(alert)
                             }
-                            self.appendLog(level: .info, message: "源更新提示：\(logText)")
                         }
                     }
                     return ctx.evaluateScript("Promise.resolve()")
@@ -183,6 +217,16 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                     }
                 };
                 """)
+
+                let prevExceptionHandler = ctx.exceptionHandler
+                ctx.exceptionHandler = { [weak self] context, exception in
+                    prevExceptionHandler?(context, exception)
+                    if let exception, !exception.isUndefined {
+                        let msg = exception.toString() ?? "Script syntax/runtime error"
+                        resumeBox.resume(throwing: PluginError.invalidScript(msg))
+                    }
+                    _ = self
+                }
 
                 ctx.evaluateScript(self.rawScript)
                 if let ex = ctx.exception, !ex.isUndefined {
@@ -463,6 +507,20 @@ public final class LXCustomSourceRuntime: AudioStreamResolver, @unchecked Sendab
                 _logs.removeFirst(_logs.count - 200)
             }
         }
+    }
+
+    private static func redactSensitiveQuery(in rawURL: String) -> String {
+        guard var comps = URLComponents(string: rawURL), let items = comps.queryItems, !items.isEmpty else {
+            return rawURL
+        }
+        let sensitiveKeys: Set<String> = ["key", "apikey", "api_key", "token", "secret", "password", "pwd", "auth", "sign"]
+        comps.queryItems = items.map { item in
+            if sensitiveKeys.contains(item.name.lowercased()) {
+                return URLQueryItem(name: item.name, value: "REDACTED")
+            }
+            return item
+        }
+        return comps.string ?? rawURL
     }
 }
 

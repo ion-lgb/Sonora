@@ -36,27 +36,64 @@ struct SonoraPluginsTests {
                     let path = firstLine.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
 
                     let statusLine: String
-                    let jsonBody: String
-                    if path.contains("q=flac24bit") {
+                    let contentType: String
+                    let body: String
+                    if path.contains("/update/source-v2.js") {
+                        statusLine = "HTTP/1.1 200 OK"
+                        contentType = "application/javascript; charset=utf-8"
+                        body = """
+                        /**
+                         * @name Remote Updatable LX
+                         * @description Updated v2 script
+                         * @version v9.1.2
+                         * @author SonoraTester
+                         */
+                        const { EVENT_NAMES, on, send } = globalThis.lx;
+                        on(EVENT_NAMES.request, ({ info }) => Promise.resolve(`https://cdn.example.com/v2/${info.musicInfo.id}.${info.type}.flac`));
+                        send(EVENT_NAMES.inited, {
+                          sources: {
+                            kg: { name: 'kg', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac', 'hires', 'master'] }
+                          }
+                        });
+                        """
+                    } else if path.contains("/update/broken.js") {
+                        statusLine = "HTTP/1.1 200 OK"
+                        contentType = "application/javascript; charset=utf-8"
+                        body = """
+                        /**
+                         * @name Remote Updatable LX
+                         * @version v9.9.9
+                         */
+                        const { EVENT_NAMES } = globalThis.lx;
+                        throw new Error('Broken remote update script');
+                        """
+                    } else if path.contains("/update/release-page") {
+                        statusLine = "HTTP/1.1 200 OK"
+                        contentType = "text/html; charset=utf-8"
+                        body = "<!DOCTYPE html><html><body><h1>Release Notes</h1></body></html>"
+                    } else if path.contains("q=flac24bit") {
                         statusLine = "HTTP/1.1 404 Not Found"
-                        jsonBody = #"{"error":"Hi-Res unavailable"}"#
+                        contentType = "application/json"
+                        body = #"{"error":"Hi-Res unavailable"}"#
                     } else if path.contains("/resolve") {
                         let q = Self.queryParam(named: "q", in: path) ?? "320k"
                         let sign = Self.queryParam(named: "sign", in: path) ?? ""
                         statusLine = "HTTP/1.1 200 OK"
-                        jsonBody = #"{"url":"http://127.0.0.1/audio/song.\#(q).flac","sign":"\#(sign)","quality":"\#(q)"}"#
+                        contentType = "application/json"
+                        body = #"{"url":"http://127.0.0.1/audio/song.\#(q).flac","sign":"\#(sign)","quality":"\#(q)"}"#
                     } else {
                         statusLine = "HTTP/1.1 200 OK"
-                        jsonBody = #"{"ok":true}"#
+                        contentType = "application/json"
+                        body = #"{"ok":true}"#
                     }
 
                     let resp = """
                     \(statusLine)\r
-                    Content-Type: application/json\r
-                    Content-Length: \(jsonBody.utf8.count)\r
+                    Content-Type: \(contentType)\r
+                    Content-Length: \(body.utf8.count)\r
                     Connection: close\r
                     \r
-                    \(jsonBody)
+                    \(body)
                     """
                     conn.send(content: Data(resp.utf8), completion: .contentProcessed { _ in
                         conn.cancel()
@@ -411,5 +448,118 @@ struct SonoraPluginsTests {
         #expect(RemotePlaylist.formatPlayCount(8500) == "8500")
         #expect(RemotePlaylist.formatPlayCount(4_226_044) == "422.6万")
         #expect(RemotePlaylist.formatPlayCount(150_000_000) == "1.5亿")
+    }
+
+    @Test("LX updateAlert notifies PluginManager and supports atomic in-place remote update, rollback on failure, and webpage fallback")
+    func lxRemoteUpdateFlow() async throws {
+        let server = try LoopbackServer()
+        let baseURL = "http://127.0.0.1:\(server.port)"
+        let updateScriptURL = "\(baseURL)/update/source-v2.js?key=supersecretkey123&type=lx"
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoraRemoteUpdateTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = try SQLiteStore(databaseURL: dir.appendingPathComponent("db.sqlite"))
+        let manager = try PluginManager(store: store, pluginsDirectory: dir.appendingPathComponent("Plugins"), enableBuiltInLXCatalog: false)
+
+        let alertReceived = Mutex<PluginUpdateAlert?>(nil)
+        await manager.setOnUpdateAlert { alert in
+            alertReceived.withLock { $0 = alert }
+        }
+
+        let v1Script = """
+        /**
+         * @name Remote Updatable LX
+         * @description Initial v1 script
+         * @version v9.0.1
+         * @author SonoraTester
+         */
+        const { EVENT_NAMES, on, send } = globalThis.lx;
+        on(EVENT_NAMES.request, ({ info }) => Promise.resolve(`https://cdn.example.com/v1/${info.musicInfo.id}.${info.type}.flac`));
+        send(EVENT_NAMES.inited, {
+          sources: {
+            kg: { name: 'kg', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k', 'flac'] }
+          }
+        });
+        setTimeout(() => {
+          send(EVENT_NAMES.updateAlert, {
+            log: '聆澜音源 9.1.2：更新酷狗音质配置。',
+            updateUrl: '\(updateScriptURL)'
+          });
+        }, 40);
+        """
+
+        let installed = try await manager.installPlugin(scriptContent: v1Script, fileName: "remote-lx.js")
+        #expect(installed.metadata.version == "v9.0.1")
+        #expect(installed.isPrimaryStreamSource == true)
+
+        // Wait for async updateAlert emission
+        for _ in 0..<20 {
+            if alertReceived.withLock({ $0 != nil }) { break }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+
+        let alert = try #require(alertReceived.withLock { $0 })
+        #expect(alert.pluginId == installed.id)
+        #expect(alert.log.contains("9.1.2"))
+        #expect(alert.updateURL == updateScriptURL)
+
+        // Verify sensitive query param is redacted in diagnostic logs
+        let logs = await manager.logs(for: installed.id)
+        let updateLogLine = try #require(logs.first(where: { $0.message.contains("源更新提示") }))
+        #expect(!updateLogLine.message.contains("supersecretkey123"))
+        #expect(updateLogLine.message.contains("REDACTED"))
+
+        // 1. HTML webpage URL returns .webPageRequired without touching the plugin
+        let htmlOutcome = try await manager.updatePluginInPlace(
+            id: installed.id,
+            fromRemoteURL: URL(string: "\(baseURL)/update/release-page")!
+        )
+        if case .webPageRequired(let pageURL) = htmlOutcome {
+            #expect(pageURL.path.contains("/update/release-page"))
+        } else {
+            Issue.record("Expected webPageRequired for HTML page")
+        }
+
+        // 2. Broken remote JS throws and leaves v1 intact
+        await #expect(throws: PluginError.self) {
+            _ = try await manager.updatePluginInPlace(
+                id: installed.id,
+                fromRemoteURL: URL(string: "\(baseURL)/update/broken.js")!
+            )
+        }
+        let stillV1 = await manager.allRecords().first(where: { $0.id == installed.id })
+        #expect(stillV1?.metadata.version == "v9.0.1")
+
+        // 3. Valid v2 JS updates atomically in place preserving ID & primary flag
+        let updateOutcome = try await manager.updatePluginInPlace(
+            id: installed.id,
+            fromRemoteURL: URL(string: updateScriptURL)!
+        )
+        guard case .updatedInPlace(let updated) = updateOutcome else {
+            Issue.record("Expected updatedInPlace for valid remote JS")
+            return
+        }
+        #expect(updated.id == installed.id)
+        #expect(updated.isPrimaryStreamSource == true)
+        #expect(updated.metadata.version == "v9.1.2")
+        let kgCap = try #require(updated.capabilities.first(where: { $0.sourceKey == "kg" }))
+        #expect(kgCap.qualities.contains(.hiRes))
+        #expect(kgCap.qualities.contains(.master))
+        #expect(await manager.allUpdateAlerts()[installed.id] == nil)
+
+        // New v2 script is actively serving stream resolution
+        let kgTrack = Track(
+            id: "remote:kg:777",
+            title: "Song",
+            artist: "Artist",
+            sourceKind: .remotePlugin,
+            sourceKey: "kg",
+            remoteId: "777"
+        )
+        let resolved = try await manager.resolveStream(for: kgTrack, preferredQuality: .hiRes, allowFallback: false)
+        #expect(resolved.url.absoluteString.contains("/v2/777.hires.flac"))
     }
 }

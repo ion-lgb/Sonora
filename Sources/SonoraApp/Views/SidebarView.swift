@@ -77,7 +77,24 @@ struct SidebarView: View {
             }
 
             Section("扩展与设置") {
-                sidebarRow("音乐源插件", icon: "puzzlepiece.extension", tag: .plugins)
+                Label {
+                    HStack {
+                        Text("音乐源插件")
+                        Spacer()
+                        if !appState.pluginUpdateAlerts.isEmpty {
+                            Text("有更新")
+                                .font(.system(size: 10, weight: .semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(appState.themeManager.accentColor))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "puzzlepiece.extension")
+                        .foregroundStyle(appState.themeManager.accentColor)
+                }
+                .tag(SidebarDestination.plugins)
                 sidebarRow("外观与偏好", icon: "gearshape", tag: .settings)
             }
         }

@@ -6,6 +6,8 @@ struct PluginManagerView: View {
     @Bindable var appState: AppState
     @State private var isDropTargeted = false
     @State private var inspectedPluginId: String?
+    @State private var showRemoteImportSheet = false
+    @State private var remoteScriptURLText = ""
 
     var body: some View {
         ScrollView {
@@ -28,6 +30,14 @@ struct PluginManagerView: View {
                         .buttonStyle(.bordered)
 
                         Button {
+                            remoteScriptURLText = ""
+                            showRemoteImportSheet = true
+                        } label: {
+                            Label("从链接导入", systemImage: "link.badge.plus")
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button {
                             appState.promptAndInstallPlugin()
                         } label: {
                             Label("导入插件 (.js)", systemImage: "plus")
@@ -37,6 +47,20 @@ struct PluginManagerView: View {
                     }
                 }
                 .padding(.top, 4)
+
+                if let success = appState.pluginSuccessBanner {
+                    HStack {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Text(success)
+                            .font(.subheadline)
+                        Spacer()
+                        Button("关闭") { appState.pluginSuccessBanner = nil }
+                            .font(.caption)
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(0.12)))
+                }
 
                 if let banner = appState.pluginErrorBanner {
                     HStack {
@@ -144,6 +168,56 @@ struct PluginManagerView: View {
             .padding(24)
         }
         .contentMargins(.bottom, 96, for: .scrollContent)
+        .sheet(isPresented: $showRemoteImportSheet) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("从远程链接导入音源脚本")
+                    .font(.headline)
+                Text("输入在线 .js 音源脚本地址（支持 LX 自定义源 / Sonora 目录源直链）。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("https://example.com/source.js", text: $remoteScriptURLText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit {
+                        Task {
+                            if await appState.installPlugin(fromRemoteURLString: remoteScriptURLText) {
+                                showRemoteImportSheet = false
+                            }
+                        }
+                    }
+
+                HStack {
+                    if appState.isImportingRemotePlugin {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("正在下载并校验脚本...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("取消") {
+                        showRemoteImportSheet = false
+                    }
+                    .keyboardShortcut(.cancelAction)
+
+                    Button("导入") {
+                        Task {
+                            if await appState.installPlugin(fromRemoteURLString: remoteScriptURLText) {
+                                showRemoteImportSheet = false
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(appState.themeManager.accentColor)
+                    .disabled(
+                        appState.isImportingRemotePlugin
+                        || remoteScriptURLText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(20)
+            .frame(width: 460)
+        }
     }
 
     @ViewBuilder
@@ -162,7 +236,7 @@ struct PluginManagerView: View {
                             .background(Capsule().fill(appState.themeManager.accentColor.opacity(0.14)))
                             .foregroundStyle(appState.themeManager.accentColor)
 
-                        Text("v\(plugin.metadata.version)")
+                        Text(formattedVersion(plugin.metadata.version))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
 
@@ -240,6 +314,78 @@ struct PluginManagerView: View {
                 }
             }
 
+            if let alert = appState.pluginUpdateAlerts[plugin.id] {
+                let isUpdating = appState.updatingPluginIDs.contains(plugin.id)
+                let hasRemoteURL = appState.resolvedUpdateURL(for: plugin.id) != nil
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundStyle(appState.themeManager.accentColor)
+                            .padding(.top, 1)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("发现音源远程更新")
+                                .font(.subheadline.weight(.semibold))
+                            Text(alert.log)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+
+                        Spacer()
+                    }
+
+                    HStack(spacing: 8) {
+                        if hasRemoteURL {
+                            Button {
+                                Task { await appState.applyRemoteUpdate(for: plugin.id) }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if isUpdating {
+                                        ProgressView().controlSize(.mini)
+                                    } else {
+                                        Image(systemName: "arrow.triangle.2.circlepath")
+                                    }
+                                    Text(isUpdating ? "正在更新..." : "一键在线更新")
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(appState.themeManager.accentColor)
+                            .controlSize(.small)
+                            .disabled(isUpdating)
+
+                            Button("浏览器打开") {
+                                appState.openPluginUpdateURL(for: plugin.id)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(isUpdating)
+                        }
+
+                        Spacer()
+
+                        Button("忽略") {
+                            Task { await appState.dismissPluginUpdateAlert(for: plugin.id) }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .disabled(isUpdating)
+                    }
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(appState.themeManager.accentColor.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(appState.themeManager.accentColor.opacity(0.24), lineWidth: 0.8)
+                )
+            }
+
             if let err = plugin.lastError {
                 Text("错误：\(err)")
                     .font(.caption)
@@ -294,6 +440,15 @@ struct PluginManagerView: View {
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(appState.themeManager.cardBackground))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(appState.themeManager.subtleStroke, lineWidth: 0.7))
+    }
+
+    private func formattedVersion(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if trimmed.hasPrefix("v") || trimmed.hasPrefix("V") {
+            return "v" + trimmed.dropFirst()
+        }
+        return "v" + trimmed
     }
 
     private func handleDroppedFiles(_ providers: [NSItemProvider]) -> Bool {

@@ -101,7 +101,11 @@ public final class AppState {
     public var isSearchingRemote: Bool = false
     public var installedPlugins: [InstalledPluginRecord] = []
     public var selectedPluginLogs: [PluginDiagnosticLog] = []
+    public var pluginUpdateAlerts: [String: PluginUpdateAlert] = [:]
+    public var updatingPluginIDs: Set<String> = []
+    public var isImportingRemotePlugin: Bool = false
     public var pluginErrorBanner: String?
+    public var pluginSuccessBanner: String?
 
     // Playback & Queue
     public var queue: [Track] = []
@@ -243,6 +247,12 @@ public final class AppState {
         }
 
         await reloadLibraryAndPlaylists()
+        await pluginManager.setOnUpdateAlert { [weak self] alert in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.pluginUpdateAlerts[alert.pluginId] = alert
+            }
+        }
         _ = try? await pluginManager.loadAll()
         await refreshPluginsState()
         if let preferredPlatform = activeLXPlatforms.first, !activeLXPlatforms.contains(homePlatform) {
@@ -378,6 +388,7 @@ public final class AppState {
     private func refreshPluginsState() async {
         installedPlugins = await pluginManager.allRecords()
         activeLXPlatforms = await pluginManager.activeLXPlatformKeys()
+        pluginUpdateAlerts = await pluginManager.allUpdateAlerts()
     }
 
     // MARK: - Computed Library Views
@@ -608,16 +619,113 @@ public final class AppState {
 
     public func installPlugin(from url: URL) async {
         pluginErrorBanner = nil
+        pluginSuccessBanner = nil
         do {
             let record = try await pluginManager.installPlugin(from: url)
             await refreshPluginsState()
             selectedPluginLogs = await pluginManager.logs(for: record.id)
             if let err = record.lastError {
                 pluginErrorBanner = err
+            } else {
+                pluginSuccessBanner = "已成功导入「\(record.metadata.name)」"
             }
         } catch {
             pluginErrorBanner = error.localizedDescription
         }
+    }
+
+    public func installPlugin(fromRemoteURLString rawURL: String) async -> Bool {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            pluginErrorBanner = "请输入有效的 http:// 或 https:// 音源脚本链接。"
+            return false
+        }
+
+        pluginErrorBanner = nil
+        pluginSuccessBanner = nil
+        isImportingRemotePlugin = true
+        defer { isImportingRemotePlugin = false }
+
+        do {
+            let outcome = try await pluginManager.installPlugin(fromRemoteURL: url)
+            switch outcome {
+            case .updatedInPlace(let record):
+                await refreshPluginsState()
+                selectedPluginLogs = await pluginManager.logs(for: record.id)
+                if let err = record.lastError {
+                    pluginErrorBanner = err
+                } else {
+                    pluginSuccessBanner = "已从远程链接导入「\(record.metadata.name)」"
+                }
+                return true
+            case .webPageRequired(let pageURL):
+                NSWorkspace.shared.open(pageURL)
+                pluginSuccessBanner = "该地址为网页而非 .js 脚本，已在浏览器中打开；下载脚本后拖入此处即可导入。"
+                return true
+            }
+        } catch {
+            pluginErrorBanner = error.localizedDescription
+            return false
+        }
+    }
+
+    public func resolvedUpdateURL(for pluginId: String) -> URL? {
+        if let raw = pluginUpdateAlerts[pluginId]?.updateURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let url = URL(string: raw),
+           let scheme = url.scheme?.lowercased(),
+           scheme == "http" || scheme == "https" {
+            return url
+        }
+        if let homepage = installedPlugins.first(where: { $0.id == pluginId })?.metadata.homepage.trimmingCharacters(in: .whitespacesAndNewlines),
+           let url = URL(string: homepage),
+           let scheme = url.scheme?.lowercased(),
+           scheme == "http" || scheme == "https" {
+            return url
+        }
+        return nil
+    }
+
+    public func applyRemoteUpdate(for pluginId: String) async {
+        guard let url = resolvedUpdateURL(for: pluginId) else {
+            pluginErrorBanner = "该音源未提供远程更新下载链接，请手动下载新版 .js 后导入。"
+            return
+        }
+        guard !updatingPluginIDs.contains(pluginId) else { return }
+
+        pluginErrorBanner = nil
+        pluginSuccessBanner = nil
+        updatingPluginIDs.insert(pluginId)
+        defer { updatingPluginIDs.remove(pluginId) }
+
+        do {
+            let outcome = try await pluginManager.updatePluginInPlace(id: pluginId, fromRemoteURL: url)
+            switch outcome {
+            case .updatedInPlace(let updated):
+                await refreshPluginsState()
+                selectedPluginLogs = await pluginManager.logs(for: updated.id)
+                let ver = updated.metadata.version.hasPrefix("v") || updated.metadata.version.hasPrefix("V")
+                    ? updated.metadata.version
+                    : "v\(updated.metadata.version)"
+                pluginSuccessBanner = "「\(updated.metadata.name)」已在线更新至 \(ver)"
+            case .webPageRequired(let pageURL):
+                NSWorkspace.shared.open(pageURL)
+                pluginSuccessBanner = "该更新地址为网页，已在浏览器中打开；下载新版 .js 脚本后拖入此处即可更新。"
+            }
+        } catch {
+            pluginErrorBanner = error.localizedDescription
+        }
+    }
+
+    public func openPluginUpdateURL(for pluginId: String) {
+        guard let url = resolvedUpdateURL(for: pluginId) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    public func dismissPluginUpdateAlert(for pluginId: String) async {
+        pluginUpdateAlerts.removeValue(forKey: pluginId)
+        await pluginManager.dismissUpdateAlert(for: pluginId)
     }
 
     public func loadBundledSamplePlugins() async {
