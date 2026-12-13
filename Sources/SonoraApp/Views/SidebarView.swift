@@ -79,7 +79,7 @@ struct SidebarView: View {
             Section("扩展与设置") {
                 Label {
                     HStack {
-                        Text("音乐源插件")
+                        Text("音乐源")
                         Spacer()
                         if !appState.pluginUpdateAlerts.isEmpty {
                             Text("有更新")
@@ -95,7 +95,7 @@ struct SidebarView: View {
                         .foregroundStyle(appState.themeManager.accentColor)
                 }
                 .tag(SidebarDestination.plugins)
-                sidebarRow("外观与偏好", icon: "gearshape", tag: .settings)
+                sidebarRow("偏好设置", icon: "gearshape", tag: .settings)
             }
         }
         .listStyle(.sidebar)
@@ -114,24 +114,13 @@ struct SidebarView: View {
                     .sonoraGlassCapsule()
                 }
 
-                HStack(spacing: 4) {
-                    SidebarMinimalAction(
-                        title: "导入音乐",
-                        systemImage: "folder.badge.plus",
-                        accent: appState.themeManager.accentColor,
-                        helpText: "扫描本地无损与 CUE 文件夹 (⌘O)"
-                    ) {
-                        appState.promptAndAddMusicFolder()
-                    }
-
-                    SidebarMinimalAction(
-                        title: "导入音源",
-                        systemImage: "puzzlepiece.extension",
-                        accent: appState.themeManager.accentColor,
-                        helpText: "导入 .js 音乐源脚本 (⇧⌘I)"
-                    ) {
-                        appState.promptAndInstallPlugin()
-                    }
+                SidebarMinimalAction(
+                    title: "导入本地音乐",
+                    systemImage: "folder.badge.plus",
+                    accent: appState.themeManager.accentColor,
+                    helpText: "扫描本地无损与 CUE 文件夹 (⌘O)"
+                ) {
+                    appState.promptAndAddMusicFolder()
                 }
             }
             .padding(.horizontal, 10)
