@@ -87,6 +87,7 @@ public final class AppState {
     public private(set) var favoriteTrackIDs: Set<String> = []
     public var playlists: [Playlist] = []
     public var selectedPlaylistTracks: [Track] = []
+    public var showImportPlaylistSheet: Bool = false
     public var isImportingRemotePlaylist: Bool = false
     public var playlistImportError: String?
     public var syncingPlaylistIDs: Set<String> = []

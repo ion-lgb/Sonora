@@ -5,7 +5,6 @@ struct SidebarView: View {
     @Bindable var appState: AppState
     @State private var showNewPlaylistAlert = false
     @State private var newPlaylistName = ""
-    @State private var showImportPlaylistSheet = false
     @State private var importShareInput = ""
     @State private var importPlatform: String = "auto"
     @State private var importAutoSync = true
@@ -90,32 +89,16 @@ struct SidebarView: View {
                 HStack {
                     Text("播放列表")
                     Spacer()
-                    Menu {
-                        Button {
-                            appState.playlistImportError = nil
-                            importShareInput = ""
-                            importPlatform = "auto"
-                            importAutoSync = true
-                            showImportPlaylistSheet = true
-                        } label: {
-                            Label("导入在线歌单...", systemImage: "link.badge.plus")
-                        }
-
-                        Button {
-                            newPlaylistName = ""
-                            showNewPlaylistAlert = true
-                        } label: {
-                            Label("新建本地播放列表...", systemImage: "plus")
-                        }
+                    Button {
+                        newPlaylistName = ""
+                        showNewPlaylistAlert = true
                     } label: {
                         Image(systemName: "plus")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("导入在线歌单或新建播放列表")
+                    .buttonStyle(.plain)
+                    .help("新建本地播放列表")
                 }
             }
 
@@ -157,13 +140,28 @@ struct SidebarView: View {
                     .sonoraGlassCapsule()
                 }
 
-                SidebarMinimalAction(
-                    title: "导入本地音乐",
-                    systemImage: "folder.badge.plus",
-                    accent: appState.themeManager.accentColor,
-                    helpText: "扫描本地无损与 CUE 文件夹 (⌘O)"
-                ) {
-                    appState.promptAndAddMusicFolder()
+                HStack(spacing: 4) {
+                    SidebarMinimalAction(
+                        title: "导入音乐",
+                        systemImage: "folder.badge.plus",
+                        accent: appState.themeManager.accentColor,
+                        helpText: "扫描本地无损与 CUE 文件夹 (⌘O)"
+                    ) {
+                        appState.promptAndAddMusicFolder()
+                    }
+
+                    SidebarMinimalAction(
+                        title: "导入歌单",
+                        systemImage: "link.badge.plus",
+                        accent: appState.themeManager.accentColor,
+                        helpText: "粘贴网易云、QQ 音乐、酷我、酷狗、咪咕歌单分享链接导入并自动同步"
+                    ) {
+                        appState.playlistImportError = nil
+                        importShareInput = ""
+                        importPlatform = "auto"
+                        importAutoSync = true
+                        appState.showImportPlaylistSheet = true
+                    }
                 }
             }
             .padding(.horizontal, 10)
@@ -180,8 +178,16 @@ struct SidebarView: View {
                 Task { await appState.createPlaylist(name: newPlaylistName) }
             }
         }
-        .sheet(isPresented: $showImportPlaylistSheet) {
+        .sheet(isPresented: $appState.showImportPlaylistSheet) {
             importRemotePlaylistSheet
+        }
+        .onChange(of: appState.showImportPlaylistSheet) { _, isPresented in
+            if isPresented {
+                appState.playlistImportError = nil
+                importShareInput = ""
+                importPlatform = "auto"
+                importAutoSync = true
+            }
         }
     }
 
@@ -243,7 +249,7 @@ struct SidebarView: View {
                 }
                 Spacer()
                 Button("取消") {
-                    showImportPlaylistSheet = false
+                    appState.showImportPlaylistSheet = false
                 }
                 .keyboardShortcut(.cancelAction)
 
@@ -255,7 +261,8 @@ struct SidebarView: View {
                             preferredPlatform: pref,
                             autoSync: importAutoSync
                         ) != nil {
-                            showImportPlaylistSheet = false
+                            importShareInput = ""
+                            appState.showImportPlaylistSheet = false
                         }
                     }
                 }

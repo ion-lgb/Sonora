@@ -71,6 +71,26 @@ struct DiscoverHomeView: View {
                     }
 
                     Button {
+                        appState.playlistImportError = nil
+                        appState.showImportPlaylistSheet = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "link.badge.plus")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(appState.themeManager.accentColor)
+                            Text("导入歌单")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .sonoraGlassCapsule(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help("粘贴分享链接导入在线歌单并开启自动同步")
+
+                    Button {
                         Task { await appState.loadHomePlaylists(forceRefresh: true) }
                     } label: {
                         Image(systemName: "arrow.clockwise")

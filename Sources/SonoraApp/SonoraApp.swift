@@ -46,6 +46,12 @@ struct SonoraApp: App {
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
 
+                Button("导入在线歌单...") {
+                    appState.playlistImportError = nil
+                    appState.showImportPlaylistSheet = true
+                }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+
                 Divider()
 
                 Button("搜索音乐...") {
