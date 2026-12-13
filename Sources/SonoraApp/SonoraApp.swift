@@ -79,7 +79,7 @@ struct SonoraApp: App {
                 Divider()
 
                 Button("切换沉浸歌词") {
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                    withAnimation(.spring(response: 0.44, dampingFraction: 0.88)) {
                         appState.showImmersiveLyrics.toggle()
                     }
                 }
@@ -101,7 +101,7 @@ private struct SonoraRootSceneView: View {
     @Bindable var appState: AppState
 
     private var resolvedScheme: ColorScheme {
-        appState.showImmersiveLyrics ? .dark : appState.themeManager.resolvedColorScheme
+        appState.themeManager.resolvedColorScheme
     }
 
     var body: some View {

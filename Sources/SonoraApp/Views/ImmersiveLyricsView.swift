@@ -51,7 +51,7 @@ struct ImmersiveLyricsView: View {
                 VStack {
                     HStack {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.24)) {
+                            withAnimation(.spring(response: 0.44, dampingFraction: 0.88)) {
                                 appState.showImmersiveLyrics = false
                             }
                         } label: {
@@ -140,41 +140,73 @@ struct ImmersiveLyricsView: View {
         }
     }
 
-    // MARK: - Ambient Fluid Backdrop
+    // MARK: - Ambient Fluid Backdrop (GPU-native radial gradients, zero heavy Gaussian blur overhead -> 120fps)
 
     private func fluidBackdrop(in size: CGSize) -> some View {
         let palette = appState.themeManager.auraPalette
         let w = max(size.width, 900)
         let h = max(size.height, 640)
+        let orbSize = max(w, h) * 0.95
         return ZStack {
-            Color(red: 0.07, green: 0.065, blue: 0.085)
+            Color(red: 0.065, green: 0.06, blue: 0.08)
 
-            TimelineView(.animation(minimumInterval: 0.06)) { ctx in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 ZStack {
                     Circle()
-                        .fill(palette.primary.opacity(0.68))
-                        .frame(width: w * 0.70, height: w * 0.70)
-                        .offset(x: cos(t * 0.18) * (w * 0.14) - w * 0.24, y: sin(t * 0.16) * (h * 0.14) - h * 0.16)
-                        .blur(radius: 130)
+                        .fill(
+                            RadialGradient(
+                                stops: [
+                                    .init(color: palette.primary.opacity(0.62), location: 0.0),
+                                    .init(color: palette.primary.opacity(0.26), location: 0.42),
+                                    .init(color: .clear, location: 0.82)
+                                ],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: orbSize * 0.5
+                            )
+                        )
+                        .frame(width: orbSize, height: orbSize)
+                        .offset(x: cos(t * 0.16) * (w * 0.14) - w * 0.22, y: sin(t * 0.14) * (h * 0.14) - h * 0.16)
 
                     Circle()
-                        .fill(palette.secondary.opacity(0.56))
-                        .frame(width: w * 0.66, height: w * 0.66)
-                        .offset(x: sin(t * 0.14) * (w * 0.16) + w * 0.24, y: cos(t * 0.19) * (h * 0.15) + h * 0.14)
-                        .blur(radius: 140)
+                        .fill(
+                            RadialGradient(
+                                stops: [
+                                    .init(color: palette.secondary.opacity(0.54), location: 0.0),
+                                    .init(color: palette.secondary.opacity(0.22), location: 0.44),
+                                    .init(color: .clear, location: 0.84)
+                                ],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: orbSize * 0.48
+                            )
+                        )
+                        .frame(width: orbSize * 0.95, height: orbSize * 0.95)
+                        .offset(x: sin(t * 0.13) * (w * 0.16) + w * 0.24, y: cos(t * 0.17) * (h * 0.15) + h * 0.14)
 
                     Circle()
-                        .fill(palette.tertiary.opacity(0.50))
-                        .frame(width: w * 0.56, height: w * 0.56)
-                        .offset(x: cos(t * 0.11) * (w * 0.15), y: sin(t * 0.13) * (h * 0.18) + h * 0.06)
-                        .blur(radius: 120)
+                        .fill(
+                            RadialGradient(
+                                stops: [
+                                    .init(color: palette.tertiary.opacity(0.46), location: 0.0),
+                                    .init(color: palette.tertiary.opacity(0.18), location: 0.45),
+                                    .init(color: .clear, location: 0.82)
+                                ],
+                                center: .center,
+                                startRadius: 0,
+                                endRadius: orbSize * 0.42
+                            )
+                        )
+                        .frame(width: orbSize * 0.84, height: orbSize * 0.84)
+                        .offset(x: cos(t * 0.10) * (w * 0.16), y: sin(t * 0.12) * (h * 0.16) + h * 0.08)
                 }
             }
 
             Rectangle()
-                .fill(Color.black.opacity(0.28))
+                .fill(Color.black.opacity(0.24))
         }
+        .clipped()
     }
 
     // MARK: - Left Column (Apple Music Full-Screen Player Layout)
@@ -224,13 +256,14 @@ struct ImmersiveLyricsView: View {
                         Button {
                             Task { await appState.toggleFavorite(track) }
                         } label: {
-                            Image(systemName: isFav ? "star.fill" : "star")
-                                .font(.system(size: 12.5, weight: .semibold))
+                            Image(systemName: isFav ? "heart.fill" : "heart")
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(isFav ? ThemeManager.appleMusicRose : .white.opacity(0.88))
+                                .symbolEffect(.bounce, value: isFav)
                                 .frame(width: 28, height: 28)
                                 .sonoraGlassCircle(interactive: true, clear: true)
                         }
-                        .help(isFav ? "取消喜欢" : "收藏歌曲")
+                        .help(isFav ? "取消喜欢" : "添加到我喜欢的音乐")
 
                         Button {
                             showMorePopover.toggle()
@@ -246,36 +279,37 @@ struct ImmersiveLyricsView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Button {
                                     showMorePopover = false
-                                    showQualityPopover = true
+                                    showEQPopover = true
                                 } label: {
-                                    Label("切换音质 / 查看规格", systemImage: "waveform")
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    HStack {
+                                        Label("均衡器", systemImage: "slider.vertical.3")
+                                        Spacer()
+                                        if appState.equalizerState.isEnabled {
+                                            Text("已开启")
+                                                .font(.caption2)
+                                                .foregroundStyle(ThemeManager.appleMusicRose)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 .buttonStyle(.plain)
-                                .padding(.vertical, 4)
+                                .padding(.vertical, 5)
+                                .padding(.horizontal, 6)
 
                                 Button {
                                     showMorePopover = false
-                                    showEQPopover = true
-                                } label: {
-                                    Label("10 段均衡器与频谱", systemImage: "slider.vertical.3")
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(.plain)
-                                .padding(.vertical, 4)
-
-                                Button {
                                     appState.showDesktopLyrics.toggle()
                                 } label: {
                                     Label(appState.showDesktopLyrics ? "隐藏桌面悬浮歌词" : "显示桌面悬浮歌词", systemImage: "captions.bubble")
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 .buttonStyle(.plain)
-                                .padding(.vertical, 4)
+                                .padding(.vertical, 5)
+                                .padding(.horizontal, 6)
                             }
                             .font(.system(size: 13))
-                            .padding(10)
-                            .frame(width: 200)
+                            .padding(8)
+                            .frame(width: 188)
                         }
                     }
                     .buttonStyle(.plain)
@@ -383,6 +417,7 @@ struct ImmersiveLyricsView: View {
                     Image(systemName: appState.playbackState == .playing ? "pause.fill" : "play.fill")
                         .font(.system(size: 32, weight: .bold))
                         .foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace))
                         .frame(width: 38, height: 38)
                 }
                 .help("播放 / 暂停 (空格)")
@@ -461,7 +496,7 @@ struct ImmersiveLyricsView: View {
                                 } label: {
                                     VStack(alignment: .leading, spacing: 6) {
                                         Text(line.text.isEmpty ? "•••" : line.text)
-                                            .font(.system(size: isActive ? 32 : 27, weight: .bold))
+                                            .font(.system(size: 30, weight: .bold))
                                             .foregroundStyle(
                                                 isActive
                                                     ? Color.white
@@ -471,7 +506,7 @@ struct ImmersiveLyricsView: View {
 
                                         if let translation = line.translation, !translation.isEmpty {
                                             Text(translation)
-                                                .font(.system(size: isActive ? 18 : 15.5, weight: .medium))
+                                                .font(.system(size: 17, weight: .medium))
                                                 .foregroundStyle(
                                                     isActive
                                                         ? Color.white.opacity(0.86)
@@ -488,8 +523,8 @@ struct ImmersiveLyricsView: View {
                                             .fill(isHovered ? Color.white.opacity(0.10) : Color.clear)
                                     )
                                     .blur(radius: lyricBlurRadius(isActive: isActive, isHovered: isHovered, distance: distance))
-                                    .scaleEffect(isActive ? 1.02 : 1.0, anchor: .leading)
-                                    .animation(.spring(response: 0.35, dampingFraction: 0.84), value: appState.activeLyricIndex)
+                                    .scaleEffect(isActive ? 1.04 : 0.94, anchor: .leading)
+                                    .animation(.spring(response: 0.42, dampingFraction: 0.84), value: appState.activeLyricIndex)
                                 }
                                 .buttonStyle(.plain)
                                 .id(line.id)

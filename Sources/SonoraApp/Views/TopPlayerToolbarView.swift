@@ -40,6 +40,7 @@ struct TopPlayerToolbarView: View {
                         Image(systemName: appState.playbackState == .playing ? "pause.fill" : "play.fill")
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundStyle(.primary)
+                            .contentTransition(.symbolEffect(.replace))
                             .frame(width: 24, height: 24)
                     }
                     .help("播放 / 暂停 (空格)")
@@ -86,7 +87,7 @@ struct TopPlayerToolbarView: View {
                     }
 
                     Button(action: {
-                        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                        withAnimation(.spring(response: 0.44, dampingFraction: 0.88)) {
                             appState.showImmersiveLyrics.toggle()
                         }
                     }) {
@@ -159,7 +160,7 @@ struct TopPlayerToolbarView: View {
             HStack(spacing: 11) {
                 // Larger crisp 42x42 artwork thumbnail matching Apple Music
                 Button {
-                    withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                    withAnimation(.spring(response: 0.44, dampingFraction: 0.88)) {
                         appState.showImmersiveLyrics.toggle()
                     }
                 } label: {
@@ -312,7 +313,7 @@ struct TopPlayerToolbarView: View {
                 appState.showEqualizerPopover = true
             } label: {
                 HStack {
-                    Label("10 段均衡器与频谱", systemImage: "slider.vertical.3")
+                    Label("均衡器", systemImage: "slider.vertical.3")
                     Spacer()
                     if appState.equalizerState.isEnabled {
                         Text("已开启")
@@ -361,24 +362,10 @@ struct TopPlayerToolbarView: View {
                 .padding(.vertical, 5)
                 .padding(.horizontal, 8)
             }
-
-            if appState.currentTrack != nil {
-                Divider()
-                Button {
-                    showMorePopover = false
-                    appState.showQualityPopover = true
-                } label: {
-                    Label("切换音质 / 查看规格", systemImage: "waveform")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, 5)
-                .padding(.horizontal, 8)
-            }
         }
         .font(.system(size: 13))
         .padding(8)
-        .frame(width: 224)
+        .frame(width: 212)
     }
 
     private var volumeIconName: String {

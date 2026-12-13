@@ -7,78 +7,90 @@ struct MainSplitView: View {
 
     var body: some View {
         ZStack {
-            if appState.showImmersiveLyrics {
-                // Full-window Apple Music Immersive Liquid Glass Player (completely replaces NavigationSplitView so no sidebar toggle leaks over top-left)
-                ImmersiveLyricsView(appState: appState)
-                    .transition(.opacity)
-            } else {
-                // Real macOS Native NavigationSplitView — unlocks macOS 26/27 floating Liquid Glass sidebar automatically
-                NavigationSplitView(columnVisibility: $columnVisibility) {
-                    SidebarView(appState: appState)
-                        .navigationSplitViewColumnWidth(min: 204, ideal: 224, max: 268)
-                } detail: {
-                    ZStack(alignment: .bottom) {
-                        // Full-bleed scrolling content stage (extends cleanly to top edge and scrolls underneath bottom glass pill)
-                        mainContentStage
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .ignoresSafeArea(.container, edges: .top)
-                            .background(stageBackground.ignoresSafeArea())
+            // Keep NavigationSplitView permanently mounted so opening/closing Immersive Lyrics
+            // never tears down the sidebar, playlist table, or scroll position (silky 120fps motion!)
+            NavigationSplitView(columnVisibility: $columnVisibility) {
+                SidebarView(appState: appState)
+                    .navigationSplitViewColumnWidth(min: 204, ideal: 224, max: 268)
+            } detail: {
+                ZStack(alignment: .bottom) {
+                    // Full-bleed scrolling content stage (extends cleanly to top edge and scrolls underneath bottom glass pill)
+                    mainContentStage
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea(.container, edges: .top)
+                        .background(stageBackground.ignoresSafeArea())
 
-                        // Floating Liquid Glass Queue Drawer (top-right card hovering above the player pill)
-                        if appState.showQueueDrawer {
-                            HStack {
-                                Spacer()
-                                QueueDrawerView(appState: appState)
-                                    .padding(.top, 14)
-                                    .padding(.trailing, 14)
-                                    .padding(.bottom, 86)
-                            }
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                            .zIndex(20)
+                    // Floating Liquid Glass Queue Drawer (top-right card hovering above the player pill)
+                    if appState.showQueueDrawer {
+                        HStack {
+                            Spacer()
+                            QueueDrawerView(appState: appState)
+                                .padding(.top, 14)
+                                .padding(.trailing, 14)
+                                .padding(.bottom, 86)
                         }
-
-                        // Signature Apple Music macOS Liquid Glass Floating Bottom Player Pill
-                        VStack(spacing: 10) {
-                            if let errorMsg = appState.playbackErrorMessage {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "exclamationmark.circle.fill")
-                                        .foregroundStyle(.white)
-                                    Text(errorMsg)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.white)
-                                        .lineLimit(2)
-                                    Spacer()
-                                    Button("关闭") {
-                                        appState.playbackErrorMessage = nil
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .buttonStyle(.plain)
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 10)
-                                .background(
-                                    Capsule()
-                                        .fill(Color.red.opacity(0.92))
-                                        .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
-                                )
-                                .frame(maxWidth: 520)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                            }
-
-                            TopPlayerToolbarView(appState: appState)
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 16)
-                        .zIndex(30)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .zIndex(20)
                     }
-                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+
+                    // Signature Apple Music macOS Liquid Glass Floating Bottom Player Pill
+                    VStack(spacing: 10) {
+                        if let errorMsg = appState.playbackErrorMessage {
+                            HStack(spacing: 10) {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .foregroundStyle(.white)
+                                Text(errorMsg)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white)
+                                    .lineLimit(2)
+                                Spacer()
+                                Button("关闭") {
+                                    appState.playbackErrorMessage = nil
+                                }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(
+                                Capsule()
+                                    .fill(Color.red.opacity(0.92))
+                                    .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+                            )
+                            .frame(maxWidth: 520)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+
+                        TopPlayerToolbarView(appState: appState)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 16)
+                    .zIndex(30)
                 }
-                .navigationSplitViewStyle(.balanced)
-                .transition(.opacity)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            }
+            .navigationSplitViewStyle(.balanced)
+            .toolbarVisibility(appState.showImmersiveLyrics ? .hidden : .visible, for: .windowToolbar)
+            .scaleEffect(appState.showImmersiveLyrics ? 0.965 : 1.0)
+            .opacity(appState.showImmersiveLyrics ? 0.45 : 1.0)
+            .allowsHitTesting(!appState.showImmersiveLyrics)
+            .accessibilityHidden(appState.showImmersiveLyrics)
+
+            // Full-window Apple Music Immersive Player glides smoothly up over the preserved workspace
+            if appState.showImmersiveLyrics {
+                ImmersiveLyricsView(appState: appState)
+                    .ignoresSafeArea()
+                    .transition(
+                        .asymmetric(
+                            insertion: .move(edge: .bottom).combined(with: .opacity),
+                            removal: .move(edge: .bottom).combined(with: .opacity)
+                        )
+                    )
+                    .zIndex(100)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: appState.showImmersiveLyrics)
+        .animation(.spring(response: 0.44, dampingFraction: 0.88), value: appState.showImmersiveLyrics)
     }
 
     @ViewBuilder
