@@ -2,7 +2,7 @@ import Foundation
 import SonoraCore
 
 public enum LrcParser {
-    private static let lineTimePattern = try! NSRegularExpression(pattern: "\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]")
+    private static let lineTimePattern = try! NSRegularExpression(pattern: "\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?(?:-[0-9]+)?\\]")
     private static let wordTimePattern = try! NSRegularExpression(pattern: "<(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?>")
     private static let offsetPattern = try! NSRegularExpression(pattern: "\\[offset:\\s*([+-]?\\d+)\\s*\\]", options: .caseInsensitive)
 

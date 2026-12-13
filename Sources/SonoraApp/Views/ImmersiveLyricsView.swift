@@ -42,57 +42,63 @@ struct ImmersiveLyricsView: View {
             .padding(.top, 56)
             .padding(.bottom, 52)
 
-            // Top Chrome Bar: aligned cleanly beside macOS traffic lights (zero overlap!)
+            // Top Chrome Bar: sleek 26pt pills aligned harmoniously alongside macOS traffic lights
             VStack {
                 HStack(spacing: 12) {
-                    // Left Liquid Glass Pill [ ✕ | Desktop Lyrics ] — starts cleanly to the right of traffic lights
-                    HStack(spacing: 14) {
+                    // Left Liquid Glass Pill [ ⌄ | Desktop Lyrics ] — balanced height & spacing beside traffic lights
+                    HStack(spacing: 2) {
                         Button {
                             withAnimation(.easeInOut(duration: 0.24)) {
                                 appState.showImmersiveLyrics = false
                             }
                         } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.92))
-                                .frame(width: 22, height: 22)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .frame(width: 26, height: 22)
+                                .contentShape(Capsule())
                         }
-                        .help("退出全屏播放 (⌘L)")
+                        .help("收起歌词页 (⌘L)")
+
+                        Rectangle()
+                            .fill(Color.white.opacity(0.18))
+                            .frame(width: 0.5, height: 11)
 
                         Button {
                             appState.showDesktopLyrics.toggle()
                         } label: {
                             Image(systemName: appState.showDesktopLyrics ? "pip.fill" : "pip")
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(appState.showDesktopLyrics ? ThemeManager.appleMusicRose : .white.opacity(0.92))
-                                .frame(width: 22, height: 22)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(appState.showDesktopLyrics ? ThemeManager.appleMusicRose : .white.opacity(0.88))
+                                .frame(width: 26, height: 22)
+                                .contentShape(Capsule())
                         }
                         .help("切换桌面悬浮歌词")
                     }
                     .buttonStyle(.plain)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 5)
+                    .frame(height: 26)
                     .sonoraGlassCapsule(interactive: true, clear: true)
-                    .padding(.leading, 82)
+                    .padding(.leading, 86)
 
                     Spacer()
 
-                    // Right Liquid Glass Volume Pill [ ──────●  🔊 ] matching Apple Music top-right
-                    HStack(spacing: 10) {
+                    // Right Liquid Glass Volume Pill matching left pill height
+                    HStack(spacing: 8) {
                         volumeScrubber
-                            .frame(width: 96, height: 18)
+                            .frame(width: 88, height: 16)
 
                         Image(systemName: volumeIconName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
-                            .frame(width: 18)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .frame(width: 16)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
                     .sonoraGlassCapsule(interactive: true, clear: true)
-                    .padding(.trailing, 18)
+                    .padding(.trailing, 16)
                 }
-                .padding(.top, 10)
+                .padding(.top, 6)
 
                 Spacer()
 
