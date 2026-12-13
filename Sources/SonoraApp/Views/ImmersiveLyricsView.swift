@@ -20,131 +20,116 @@ struct ImmersiveLyricsView: View {
     @State private var showEQPopover = false
 
     var body: some View {
-        ZStack {
-            fluidBackdrop
+        GeometryReader { geo in
+            let artSize = min(376, max(288, min(geo.size.width * 0.27, geo.size.height * 0.43)))
+            let colSpacing = min(92, max(52, geo.size.width * 0.055))
 
-            // Main two-column stage
-            HStack(spacing: 56) {
-                leftPlayerColumn
-                    .frame(width: 310)
+            ZStack {
+                fluidBackdrop(in: geo.size)
 
-                Group {
-                    switch rightMode {
-                    case .lyrics:
-                        rightLyricsColumn
-                    case .queue:
-                        rightQueueColumn
+                // Centered two-column stage (balanced proportions on both standard & ultrawide screens)
+                HStack(spacing: colSpacing) {
+                    leftPlayerColumn(artSize: artSize)
+                        .frame(width: artSize)
+
+                    Group {
+                        switch rightMode {
+                        case .lyrics:
+                            rightLyricsColumn
+                        case .queue:
+                            rightQueueColumn
+                        }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .frame(maxWidth: 1120)
+                .padding(.horizontal, max(48, geo.size.width * 0.06))
+                .padding(.vertical, 48)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .padding(.horizontal, 68)
-            .padding(.top, 56)
-            .padding(.bottom, 52)
 
-            // Top Chrome Bar: sleek 26pt pills aligned harmoniously alongside macOS traffic lights
-            VStack {
-                HStack(spacing: 12) {
-                    // Left Liquid Glass Pill [ ⌄ | Desktop Lyrics ] — balanced height & spacing beside traffic lights
-                    HStack(spacing: 2) {
+                // Minimal Chrome: single collapse button cleanly below traffic lights + bottom-right view controls
+                VStack {
+                    HStack {
                         Button {
                             withAnimation(.easeInOut(duration: 0.24)) {
                                 appState.showImmersiveLyrics = false
                             }
                         } label: {
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.9))
-                                .frame(width: 26, height: 22)
-                                .contentShape(Capsule())
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.88))
+                                .frame(width: 32, height: 32)
+                                .sonoraGlassCircle(interactive: true, clear: true)
                         }
+                        .buttonStyle(.plain)
                         .help("收起歌词页 (⌘L)")
+                        .padding(.leading, 20)
+                        .padding(.top, 38)
 
-                        Rectangle()
-                            .fill(Color.white.opacity(0.18))
-                            .frame(width: 0.5, height: 11)
-
-                        Button {
-                            appState.showDesktopLyrics.toggle()
-                        } label: {
-                            Image(systemName: appState.showDesktopLyrics ? "pip.fill" : "pip")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(appState.showDesktopLyrics ? ThemeManager.appleMusicRose : .white.opacity(0.88))
-                                .frame(width: 26, height: 22)
-                                .contentShape(Capsule())
-                        }
-                        .help("切换桌面悬浮歌词")
+                        Spacer()
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 5)
-                    .frame(height: 26)
-                    .sonoraGlassCapsule(interactive: true, clear: true)
-                    .padding(.leading, 86)
 
                     Spacer()
 
-                    // Right Liquid Glass Volume Pill matching left pill height
-                    HStack(spacing: 8) {
-                        volumeScrubber
-                            .frame(width: 88, height: 16)
+                    // Bottom-Right Unified Liquid Glass Mode Switcher [ ❐ | (💬) ☰ ]
+                    HStack {
+                        Spacer()
 
-                        Image(systemName: volumeIconName)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.9))
-                            .frame(width: 16)
-                    }
-                    .padding(.horizontal, 11)
-                    .frame(height: 26)
-                    .sonoraGlassCapsule(interactive: true, clear: true)
-                    .padding(.trailing, 16)
-                }
-                .padding(.top, 6)
-
-                Spacer()
-
-                // Bottom-Right Liquid Glass Mode Switcher Capsule [ (💬)  ☰ ] matching Apple Music
-                HStack {
-                    Spacer()
-
-                    HStack(spacing: 6) {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                rightMode = .lyrics
+                        HStack(spacing: 6) {
+                            Button {
+                                appState.showDesktopLyrics.toggle()
+                            } label: {
+                                Image(systemName: appState.showDesktopLyrics ? "pip.fill" : "pip")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(appState.showDesktopLyrics ? ThemeManager.appleMusicRose : .white.opacity(0.86))
+                                    .frame(width: 28, height: 28)
                             }
-                        } label: {
-                            Image(systemName: "quote.bubble.fill")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(rightMode == .lyrics ? .black : .white.opacity(0.86))
-                                .frame(width: 28, height: 28)
-                                .background(
-                                    Circle()
-                                        .fill(rightMode == .lyrics ? Color.white : Color.clear)
-                                )
-                        }
-                        .help("歌词")
+                            .help("切换桌面悬浮歌词")
 
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                rightMode = .queue
+                            Rectangle()
+                                .fill(Color.white.opacity(0.18))
+                                .frame(width: 0.5, height: 14)
+                                .padding(.horizontal, 1)
+
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    rightMode = .lyrics
+                                }
+                            } label: {
+                                Image(systemName: "quote.bubble.fill")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(rightMode == .lyrics ? .black : .white.opacity(0.86))
+                                    .frame(width: 28, height: 28)
+                                    .background(
+                                        Circle()
+                                            .fill(rightMode == .lyrics ? Color.white : Color.clear)
+                                    )
                             }
-                        } label: {
-                            Image(systemName: "list.bullet")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(rightMode == .queue ? .black : .white.opacity(0.86))
-                                .frame(width: 28, height: 28)
-                                .background(
-                                    Circle()
-                                        .fill(rightMode == .queue ? Color.white : Color.clear)
-                                )
+                            .help("歌词")
+
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    rightMode = .queue
+                                }
+                            } label: {
+                                Image(systemName: "list.bullet")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(rightMode == .queue ? .black : .white.opacity(0.86))
+                                    .frame(width: 28, height: 28)
+                                    .background(
+                                        Circle()
+                                            .fill(rightMode == .queue ? Color.white : Color.clear)
+                                    )
+                            }
+                            .help("待播清单")
                         }
-                        .help("待播清单")
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 5)
+                        .sonoraGlassCapsule(interactive: true, clear: true)
+                        .padding(.trailing, 20)
+                        .padding(.bottom, 18)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 5)
-                    .sonoraGlassCapsule(interactive: true, clear: true)
-                    .padding(.trailing, 18)
-                    .padding(.bottom, 16)
                 }
             }
         }
@@ -157,42 +142,44 @@ struct ImmersiveLyricsView: View {
 
     // MARK: - Ambient Fluid Backdrop
 
-    private var fluidBackdrop: some View {
+    private func fluidBackdrop(in size: CGSize) -> some View {
         let palette = appState.themeManager.auraPalette
+        let w = max(size.width, 900)
+        let h = max(size.height, 640)
         return ZStack {
-            Color(red: 0.08, green: 0.07, blue: 0.09)
+            Color(red: 0.07, green: 0.065, blue: 0.085)
 
             TimelineView(.animation(minimumInterval: 0.06)) { ctx in
                 let t = ctx.date.timeIntervalSinceReferenceDate
                 ZStack {
                     Circle()
-                        .fill(palette.primary.opacity(0.74))
-                        .frame(width: 680, height: 680)
-                        .offset(x: cos(t * 0.20) * 180 - 150, y: sin(t * 0.18) * 120 - 80)
-                        .blur(radius: 115)
+                        .fill(palette.primary.opacity(0.68))
+                        .frame(width: w * 0.70, height: w * 0.70)
+                        .offset(x: cos(t * 0.18) * (w * 0.14) - w * 0.24, y: sin(t * 0.16) * (h * 0.14) - h * 0.16)
+                        .blur(radius: 130)
 
                     Circle()
-                        .fill(palette.secondary.opacity(0.64))
-                        .frame(width: 620, height: 620)
-                        .offset(x: sin(t * 0.15) * 200 + 170, y: cos(t * 0.21) * 130 + 90)
+                        .fill(palette.secondary.opacity(0.56))
+                        .frame(width: w * 0.66, height: w * 0.66)
+                        .offset(x: sin(t * 0.14) * (w * 0.16) + w * 0.24, y: cos(t * 0.19) * (h * 0.15) + h * 0.14)
+                        .blur(radius: 140)
+
+                    Circle()
+                        .fill(palette.tertiary.opacity(0.50))
+                        .frame(width: w * 0.56, height: w * 0.56)
+                        .offset(x: cos(t * 0.11) * (w * 0.15), y: sin(t * 0.13) * (h * 0.18) + h * 0.06)
                         .blur(radius: 120)
-
-                    Circle()
-                        .fill(palette.tertiary.opacity(0.58))
-                        .frame(width: 560, height: 560)
-                        .offset(x: cos(t * 0.12) * 130, y: sin(t * 0.14) * 160)
-                        .blur(radius: 105)
                 }
             }
 
             Rectangle()
-                .fill(Color.black.opacity(0.24))
+                .fill(Color.black.opacity(0.28))
         }
     }
 
-    // MARK: - Left Column (Matches Apple Music Image 1 Layout)
+    // MARK: - Left Column (Apple Music Full-Screen Player Layout)
 
-    private var leftPlayerColumn: some View {
+    private func leftPlayerColumn(artSize: CGFloat) -> some View {
         let track = appState.currentTrack
         let displayProgress: Double = {
             if isDraggingProgress { return dragProgress }
@@ -208,13 +195,13 @@ struct ImmersiveLyricsView: View {
             ArtworkThumbView(
                 artworkPath: track?.artworkPath,
                 artworkURL: track?.artworkURL,
-                size: 292,
-                cornerRadius: 12
+                size: artSize,
+                cornerRadius: 14
             )
             .scaleEffect(appState.playbackState == .playing ? 1.0 : 0.94)
-            .shadow(color: .black.opacity(0.42), radius: 30, y: 16)
+            .shadow(color: .black.opacity(0.45), radius: 34, y: 18)
             .animation(.spring(response: 0.45, dampingFraction: 0.78), value: appState.playbackState)
-            .padding(.bottom, 28)
+            .padding(.bottom, 26)
 
             // Left-aligned Title + Artist — Album, with right-aligned circular ☆ & ··· buttons
             HStack(alignment: .center, spacing: 12) {
@@ -294,7 +281,7 @@ struct ImmersiveLyricsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .frame(width: 292)
+            .frame(width: artSize)
             .padding(.bottom, 14)
 
             // Sleek Apple Music hairline progress scrubber (expands smoothly on hover/drag, no chunky knob)
@@ -369,7 +356,7 @@ struct ImmersiveLyricsView: View {
                         .foregroundStyle(.white.opacity(0.58))
                 }
             }
-            .frame(width: 292)
+            .frame(width: artSize)
             .padding(.bottom, 22)
 
             // Apple Music 5-Icon Bare Transport Bar (no chunky white circle around play/pause!)
@@ -419,7 +406,23 @@ struct ImmersiveLyricsView: View {
                 .help("循环模式")
             }
             .buttonStyle(.plain)
-            .frame(width: 276)
+            .frame(width: artSize - 12)
+            .padding(.bottom, 22)
+
+            // Integrated Apple Music Volume Scrubber right below transport controls
+            HStack(spacing: 10) {
+                Image(systemName: "speaker.fill")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.white.opacity(0.5))
+
+                volumeScrubber
+                    .frame(height: 16)
+
+                Image(systemName: "speaker.wave.3.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .frame(width: artSize)
 
             Spacer()
         }
@@ -673,12 +676,5 @@ struct ImmersiveLyricsView: View {
             return appState.formatInfo.formattedBadge
         }
         return track.primaryQualityBadge
-    }
-
-    private var volumeIconName: String {
-        if appState.volume <= 0.01 { return "speaker.slash.fill" }
-        if appState.volume < 0.35 { return "speaker.wave.1.fill" }
-        if appState.volume < 0.72 { return "speaker.wave.2.fill" }
-        return "speaker.wave.3.fill"
     }
 }
