@@ -130,13 +130,15 @@ struct MainSplitView: View {
             )
 
         case .playlist(let playlistId):
-            let playlistName = appState.playlists.first(where: { $0.id == playlistId })?.name ?? "播放列表"
+            let playlistObj = appState.playlists.first(where: { $0.id == playlistId })
+            let playlistName = playlistObj?.name ?? "播放列表"
             LibraryTracksView(
                 appState: appState,
                 title: playlistName,
                 subtitle: "共 \(appState.selectedPlaylistTracks.count) 首曲目",
                 tracks: appState.selectedPlaylistTracks,
-                showSourceBadge: true
+                showSourceBadge: true,
+                playlist: playlistObj
             )
 
         case .plugins:

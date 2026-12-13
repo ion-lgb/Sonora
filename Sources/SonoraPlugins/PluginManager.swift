@@ -364,8 +364,20 @@ public actor PluginManager {
         await lxCatalogProvider.fetchPlaylists(platform: platform, tagValue: tagValue, page: page, limit: limit)
     }
 
-    public func fetchRemotePlaylistDetail(playlist: RemotePlaylist, limit: Int = 100) async -> RemotePlaylistDetail {
+    public func fetchRemotePlaylistDetail(playlist: RemotePlaylist, limit: Int = 500) async -> RemotePlaylistDetail {
         await lxCatalogProvider.fetchPlaylistDetail(playlist: playlist, limit: limit)
+    }
+
+    public func resolveAndFetchRemotePlaylist(
+        fromShareInput input: String,
+        preferredPlatform: String? = nil,
+        limit: Int = 500
+    ) async -> (detail: RemotePlaylistDetail, resolvedShareURL: String?)? {
+        await lxCatalogProvider.resolveAndFetchPlaylist(
+            fromShareInput: input,
+            preferredPlatform: preferredPlatform,
+            limit: limit
+        )
     }
 
     /// Loads bundled sample plugins when user wants to test or inspect the plugin format.

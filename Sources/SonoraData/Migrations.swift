@@ -18,7 +18,7 @@ public enum SQLiteError: LocalizedError, Sendable {
 }
 
 enum Migrations {
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     static func runIfNeeded(db: OpaquePointer) throws {
         try execute(db: db, sql: "PRAGMA journal_mode = WAL;")
@@ -38,6 +38,10 @@ enum Migrations {
         if existingVersion < 1 {
             try migrateV1(db: db)
             try execute(db: db, sql: "INSERT OR REPLACE INTO schema_migrations (version) VALUES (1);")
+        }
+        if existingVersion < 2 {
+            try migrateV2(db: db)
+            try execute(db: db, sql: "INSERT OR REPLACE INTO schema_migrations (version) VALUES (2);")
         }
     }
 
@@ -170,6 +174,39 @@ enum Migrations {
         for sql in statements {
             try execute(db: db, sql: sql)
         }
+    }
+
+    private static func migrateV2(db: OpaquePointer) throws {
+        let existingColumns = queryTableColumns(db: db, table: "playlists")
+        let additions: [(String, String)] = [
+            ("artwork_url", "ALTER TABLE playlists ADD COLUMN artwork_url TEXT;"),
+            ("remote_source_key", "ALTER TABLE playlists ADD COLUMN remote_source_key TEXT;"),
+            ("remote_playlist_id", "ALTER TABLE playlists ADD COLUMN remote_playlist_id TEXT;"),
+            ("remote_share_url", "ALTER TABLE playlists ADD COLUMN remote_share_url TEXT;"),
+            ("auto_sync", "ALTER TABLE playlists ADD COLUMN auto_sync INTEGER NOT NULL DEFAULT 0;"),
+            ("last_synced_at", "ALTER TABLE playlists ADD COLUMN last_synced_at REAL;")
+        ]
+        for (column, sql) in additions where !existingColumns.contains(column) {
+            try execute(db: db, sql: sql)
+        }
+        try execute(
+            db: db,
+            sql: "CREATE INDEX IF NOT EXISTS idx_playlists_remote ON playlists(remote_source_key, remote_playlist_id);"
+        )
+    }
+
+    private static func queryTableColumns(db: OpaquePointer, table: String) -> Set<String> {
+        var result = Set<String>()
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(db, "PRAGMA table_info(\(table));", -1, &stmt, nil) == SQLITE_OK {
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                if let cStr = sqlite3_column_text(stmt, 1) {
+                    result.insert(String(cString: cStr))
+                }
+            }
+        }
+        sqlite3_finalize(stmt)
+        return result
     }
 
     static func execute(db: OpaquePointer, sql: String) throws {

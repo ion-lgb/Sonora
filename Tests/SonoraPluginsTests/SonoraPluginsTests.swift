@@ -562,4 +562,27 @@ struct SonoraPluginsTests {
         let resolved = try await manager.resolveStream(for: kgTrack, preferredQuality: .hiRes, allowFallback: false)
         #expect(resolved.url.absoluteString.contains("/v2/777.hires.flac"))
     }
+
+    @Test("LXPlatformCatalogProvider parses share links and share text across all 5 platforms")
+    func remotePlaylistShareLinkParsing() {
+        let cases: [(input: String, pref: String?, expectedSource: String, expectedId: String)] = [
+            ("分享歌单「深夜循环」: https://y.music.163.com/m/playlist?id=24381616&userid=123 (@网易云音乐)", nil, "wy", "24381616"),
+            ("https://music.163.com/#/playlist?id=987654321", nil, "wy", "987654321"),
+            ("https://y.qq.com/n/ryqq/playlist/8834567890", nil, "tx", "8834567890"),
+            ("https://i.y.qq.com/n2/m/share/details/taoge.html?id=7766554433", nil, "tx", "7766554433"),
+            ("https://www.kuwo.cn/playlist_detail/1082685104", nil, "kw", "1082685104"),
+            ("https://www.kugou.com/yy/special/single/543210.html", nil, "kg", "543210"),
+            ("https://m.kugou.com/plist/list/998877", nil, "kg", "998877"),
+            ("https://music.migu.cn/v3/music/playlist/192837465", nil, "mg", "192837465"),
+            ("tx:12345678", nil, "tx", "12345678"),
+            ("55667788", "wy", "wy", "55667788")
+        ]
+
+        for c in cases {
+            let parsed = LXPlatformCatalogProvider.parsePlaylistLinkSync(c.input, preferredPlatform: c.pref)
+            #expect(parsed != nil, "Failed to parse \(c.input)")
+            #expect(parsed?.sourceKey == c.expectedSource)
+            #expect(parsed?.remoteId == c.expectedId)
+        }
+    }
 }

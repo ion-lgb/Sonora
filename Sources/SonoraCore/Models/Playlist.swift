@@ -5,29 +5,55 @@ public struct Playlist: Identifiable, Hashable, Codable, Sendable {
     public var name: String
     public var descriptionText: String
     public var artworkPath: String?
+    public var artworkURL: String?
     public var isSystem: Bool
     public var createdAt: Date
     public var updatedAt: Date
     public var trackCount: Int
+    public var remoteSourceKey: String?
+    public var remotePlaylistId: String?
+    public var remoteShareURL: String?
+    public var autoSync: Bool
+    public var lastSyncedAt: Date?
+
+    public var isRemoteSynced: Bool {
+        if let src = remoteSourceKey, !src.isEmpty,
+           let rid = remotePlaylistId, !rid.isEmpty {
+            return true
+        }
+        return false
+    }
 
     public init(
         id: String = UUID().uuidString,
         name: String,
         descriptionText: String = "",
         artworkPath: String? = nil,
+        artworkURL: String? = nil,
         isSystem: Bool = false,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
-        trackCount: Int = 0
+        trackCount: Int = 0,
+        remoteSourceKey: String? = nil,
+        remotePlaylistId: String? = nil,
+        remoteShareURL: String? = nil,
+        autoSync: Bool = false,
+        lastSyncedAt: Date? = nil
     ) {
         self.id = id
         self.name = name
         self.descriptionText = descriptionText
         self.artworkPath = artworkPath
+        self.artworkURL = artworkURL
         self.isSystem = isSystem
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.trackCount = trackCount
+        self.remoteSourceKey = remoteSourceKey
+        self.remotePlaylistId = remotePlaylistId
+        self.remoteShareURL = remoteShareURL
+        self.autoSync = autoSync
+        self.lastSyncedAt = lastSyncedAt
     }
 }
 

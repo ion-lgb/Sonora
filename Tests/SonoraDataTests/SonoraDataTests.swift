@@ -140,5 +140,45 @@ struct SonoraDataTests {
         let history = try await store.fetchRecentlyPlayed(limit: 10)
         #expect(history.count == 1)
         #expect(history.first?.track?.title == "Hotel California")
+
+        // Remote synced playlist upsert, live track diff sync, autoSync toggle, and favorite preservation
+        let remote1 = Track(id: "remote:wy:1", title: "Song One", artist: "A", sourceKind: .remotePlugin, sourceKey: "wy", remoteId: "1")
+        let remote2 = Track(id: "remote:wy:2", title: "Song Two", artist: "B", sourceKind: .remotePlugin, sourceKey: "wy", remoteId: "2")
+        let remote3 = Track(id: "remote:wy:3", title: "Song Three", artist: "C", sourceKind: .remotePlugin, sourceKey: "wy", remoteId: "3")
+
+        let synced = try await store.upsertRemotePlaylist(
+            remoteSourceKey: "wy",
+            remotePlaylistId: "999888",
+            remoteShareURL: "https://music.163.com/playlist?id=999888",
+            name: "My Cloud Playlist",
+            descriptionText: "Desc",
+            artworkURL: "https://example.com/cover.jpg",
+            autoSync: true,
+            tracks: [remote1, remote2]
+        )
+        #expect(synced.isRemoteSynced == true)
+        #expect(synced.autoSync == true)
+        #expect(synced.trackCount == 2)
+        #expect(synced.lastSyncedAt != nil)
+
+        // Favorite remote2, then sync remote playlist where remote1 was removed and remote3 was added
+        _ = try await store.toggleFavorite(trackId: remote2.id)
+        let resynced = try await store.replacePlaylistTracks(
+            playlistId: synced.id,
+            name: "My Cloud Playlist Updated",
+            tracks: [remote2, remote3],
+            markSyncedNow: true
+        )
+        #expect(resynced.id == synced.id)
+        #expect(resynced.name == "My Cloud Playlist Updated")
+        #expect(resynced.trackCount == 2)
+
+        let syncedTracks = try await store.fetchPlaylistTracks(playlistId: synced.id)
+        #expect(syncedTracks.map(\.id) == [remote2.id, remote3.id])
+        #expect(syncedTracks.first(where: { $0.id == remote2.id })?.isFavorite == true)
+
+        try await store.setPlaylistAutoSync(id: synced.id, enabled: false)
+        let afterToggle = try await store.fetchPlaylists().first(where: { $0.id == synced.id })
+        #expect(afterToggle?.autoSync == false)
     }
 }

@@ -85,7 +85,7 @@ public extension LXPlatformCatalogProvider {
         case "wy":
             return await fetchNetEasePlaylistDetail(playlist: playlist, limit: limit)
         case "tx":
-            return await fetchQQPlaylistDetail(playlist: playlist)
+            return await fetchQQPlaylistDetail(playlist: playlist, limit: limit)
         case "kw":
             return await fetchKuwoPlaylistDetail(playlist: playlist, limit: limit)
         case "kg":
@@ -95,6 +95,231 @@ public extension LXPlatformCatalogProvider {
         default:
             return RemotePlaylistDetail(playlist: playlist, tracks: [])
         }
+    }
+
+    /// Parses a share link (or raw share text containing a URL, or `platform:id` / pure ID with optional `preferredPlatform`),
+    /// follows short-link redirects if needed, and fetches the full remote playlist detail + tracks.
+    func resolveAndFetchPlaylist(
+        fromShareInput input: String,
+        preferredPlatform: String? = nil,
+        limit: Int = 500
+    ) async -> (detail: RemotePlaylistDetail, resolvedShareURL: String?)? {
+        guard let parsed = await resolveShareLink(input: input, preferredPlatform: preferredPlatform) else {
+            return nil
+        }
+        let seed = RemotePlaylist(
+            remoteId: parsed.remoteId,
+            sourceKey: parsed.sourceKey,
+            title: ""
+        )
+        let detail = await fetchPlaylistDetail(playlist: seed, limit: limit)
+        guard !detail.tracks.isEmpty || !detail.playlist.title.isEmpty else {
+            return nil
+        }
+        var finalDetail = detail
+        if finalDetail.playlist.title.isEmpty {
+            finalDetail.playlist.title = "\(LXPlatformInfo.displayName(for: parsed.sourceKey))歌单 \(parsed.remoteId)"
+        }
+        return (finalDetail, parsed.canonicalURL)
+    }
+
+    /// Resolves platform (`wy`/`tx`/`kw`/`kg`/`mg`) and playlist ID from any share link or text,
+    /// transparently following short-link HTTP redirects when necessary.
+    func resolveShareLink(
+        input: String,
+        preferredPlatform: String? = nil
+    ) async -> (sourceKey: String, remoteId: String, canonicalURL: String?)? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        // 1. Direct synchronous parse first (covers canonical URLs, `platform:id`, and pure numeric IDs)
+        if let direct = Self.parsePlaylistLinkSync(trimmed, preferredPlatform: preferredPlatform) {
+            return direct
+        }
+
+        // 2. If input contains an HTTP(S) URL (e.g. short links like 163cn.tv, c6.y.qq.com, t1.kugou.com, c.migu.cn),
+        //    follow redirects and inspect both final URL and lightweight HTML body fallback.
+        guard let rawURLStr = Self.extractFirstHTTPURL(from: trimmed),
+              let url = URL(string: rawURLStr) else {
+            return nil
+        }
+
+        var req = URLRequest(url: url, timeoutInterval: 12)
+        req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+        if let (data, response) = try? await URLSession.shared.data(for: req) {
+            let finalURLStr = response.url?.absoluteString ?? rawURLStr
+            if let fromFinal = Self.parsePlaylistLinkSync(finalURLStr, preferredPlatform: preferredPlatform) {
+                return (fromFinal.sourceKey, fromFinal.remoteId, finalURLStr)
+            }
+            if let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1),
+               let fromHTML = Self.parsePlaylistLinkFromHTML(html, finalURL: finalURLStr, preferredPlatform: preferredPlatform) {
+                return (fromHTML.sourceKey, fromHTML.remoteId, finalURLStr)
+            }
+        }
+
+        return nil
+    }
+
+    /// Pure synchronous parser for share links / share text / `platform:id` / pure numeric IDs across all 5 platforms.
+    static func parsePlaylistLinkSync(
+        _ input: String,
+        preferredPlatform: String? = nil
+    ) -> (sourceKey: String, remoteId: String, canonicalURL: String?)? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        // Shorthand: `wy:123456`, `tx:123456`, `kw:123456`, `kg:123456`, `mg:123456`
+        if let shorthand = firstRegexGroups(in: trimmed, pattern: #"^(wy|tx|kw|kg|mg)\s*[:：]\s*(\d{4,20})$"#, caseInsensitive: true) {
+            return (shorthand[0].lowercased(), shorthand[1], nil)
+        }
+
+        // Pure numeric ID when user explicitly chose a platform
+        if let pref = preferredPlatform?.lowercased(),
+           LXPlatformInfo.searchablePlatformKeys.contains(pref),
+           trimmed.range(of: #"^\d{4,20}$"#, options: .regularExpression) != nil {
+            return (pref, trimmed, nil)
+        }
+
+        let targetURL = extractFirstHTTPURL(from: trimmed) ?? trimmed
+        let lower = targetURL.lowercased()
+
+        // 1. NetEase Cloud Music (wy)
+        if lower.contains("163.com") || lower.contains("music.163") {
+            if let id = extractQueryParam(named: "id", from: targetURL)
+                ?? firstRegexCapture(in: targetURL, pattern: #"/playlist/(\d+)"#)
+                ?? firstRegexCapture(in: targetURL, pattern: #"playlist\?[^#]*\bid=(\d+)"#) {
+                return ("wy", id, targetURL)
+            }
+        }
+
+        // 2. QQ Music (tx)
+        if lower.contains("qq.com") {
+            if let id = firstRegexCapture(in: targetURL, pattern: #"/playlist/(\d+)"#)
+                ?? extractQueryParam(named: "disstid", from: targetURL)
+                ?? extractQueryParam(named: "tid", from: targetURL)
+                ?? extractQueryParam(named: "id", from: targetURL) {
+                return ("tx", id, targetURL)
+            }
+        }
+
+        // 3. Kuwo Music (kw)
+        if lower.contains("kuwo.cn") {
+            if let id = firstRegexCapture(in: targetURL, pattern: #"/playlist_detail/(\d+)"#)
+                ?? firstRegexCapture(in: targetURL, pattern: #"/playlist/(\d+)"#)
+                ?? extractQueryParam(named: "pid", from: targetURL)
+                ?? extractQueryParam(named: "id", from: targetURL) {
+                return ("kw", id, targetURL)
+            }
+        }
+
+        // 4. Kugou Music (kg)
+        if lower.contains("kugou.com") {
+            if let id = firstRegexCapture(in: targetURL, pattern: #"/special/single/(\d+)"#)
+                ?? firstRegexCapture(in: targetURL, pattern: #"/plist/list/(\d+)"#)
+                ?? extractQueryParam(named: "specialid", from: targetURL)
+                ?? extractQueryParam(named: "id", from: targetURL) {
+                return ("kg", id, targetURL)
+            }
+        }
+
+        // 5. Migu Music (mg)
+        if lower.contains("migu.cn") {
+            if let id = firstRegexCapture(in: targetURL, pattern: #"/playlist/(\d+)"#)
+                ?? extractQueryParam(named: "musicListId", from: targetURL)
+                ?? extractQueryParam(named: "id", from: targetURL) {
+                return ("mg", id, targetURL)
+            }
+        }
+
+        return nil
+    }
+
+    private static func parsePlaylistLinkFromHTML(
+        _ html: String,
+        finalURL: String,
+        preferredPlatform: String?
+    ) -> (sourceKey: String, remoteId: String)? {
+        let lowerURL = finalURL.lowercased()
+        if lowerURL.contains("163") || html.contains("music.163.com") {
+            if let id = firstRegexCapture(in: html, pattern: #"playlist\?id=(\d{5,20})"#)
+                ?? firstRegexCapture(in: html, pattern: #"/playlist/(\d{5,20})"#) {
+                return ("wy", id)
+            }
+        }
+        if lowerURL.contains("qq.com") || html.contains("y.qq.com") {
+            if let id = firstRegexCapture(in: html, pattern: #"(?:disstid|taoge\.html\?id=|/playlist/)(\d{5,20})"#)
+                ?? firstRegexCapture(in: html, pattern: #""disstid"\s*:\s*"?(\d{5,20})"?"#) {
+                return ("tx", id)
+            }
+        }
+        if lowerURL.contains("kuwo") || html.contains("kuwo.cn") {
+            if let id = firstRegexCapture(in: html, pattern: #"(?:playlist_detail/|playlist/|pid=)(\d{5,20})"#) {
+                return ("kw", id)
+            }
+        }
+        if lowerURL.contains("kugou") || html.contains("kugou.com") {
+            if let id = firstRegexCapture(in: html, pattern: #"(?:specialid=|/special/single/|/plist/list/)(\d{4,20})"#)
+                ?? firstRegexCapture(in: html, pattern: #""specialid"\s*:\s*"?(\d{4,20})"?"#) {
+                return ("kg", id)
+            }
+        }
+        if lowerURL.contains("migu") || html.contains("migu.cn") {
+            if let id = firstRegexCapture(in: html, pattern: #"(?:musicListId=|/playlist/)(\d{5,20})"#) {
+                return ("mg", id)
+            }
+        }
+        if let pref = preferredPlatform?.lowercased(),
+           LXPlatformInfo.searchablePlatformKeys.contains(pref),
+           let id = firstRegexCapture(in: html, pattern: #"(?:playlist|disstid|specialid|musicListId)[=/":\s]+(\d{5,20})"#) {
+            return (pref, id)
+        }
+        return nil
+    }
+
+    private static func extractFirstHTTPURL(from text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"https?://[^\s\u4e00-\u9fa5"'<>]+"#, options: .caseInsensitive) else {
+            return nil
+        }
+        let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: nsRange),
+              let range = Range(match.range, in: text) else {
+            return nil
+        }
+        var found = String(text[range])
+        while let last = found.last, ".,;:!?)]}）】》」".contains(last) {
+            found.removeLast()
+        }
+        return found
+    }
+
+    private static func extractQueryParam(named name: String, from rawURL: String) -> String? {
+        let normalized = rawURL.replacingOccurrences(of: "/#/", with: "/")
+        if let comps = URLComponents(string: normalized),
+           let value = comps.queryItems?.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })?.value,
+           value.range(of: #"^\d{4,20}$"#, options: .regularExpression) != nil {
+            return value
+        }
+        return firstRegexCapture(in: rawURL, pattern: "(?:[?&])\(name)=(\\d{4,20})", caseInsensitive: true)
+    }
+
+    private static func firstRegexCapture(in text: String, pattern: String, caseInsensitive: Bool = false) -> String? {
+        firstRegexGroups(in: text, pattern: pattern, caseInsensitive: caseInsensitive)?.first
+    }
+
+    private static func firstRegexGroups(in text: String, pattern: String, caseInsensitive: Bool = false) -> [String]? {
+        let opts: NSRegularExpression.Options = caseInsensitive ? [.caseInsensitive] : []
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: opts) else { return nil }
+        let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: nsRange), match.numberOfRanges > 1 else {
+            return nil
+        }
+        var groups: [String] = []
+        for idx in 1..<match.numberOfRanges {
+            if let r = Range(match.range(at: idx), in: text) {
+                groups.append(String(text[r]))
+            }
+        }
+        return groups.isEmpty ? nil : groups
     }
 
     // MARK: - NetEase Cloud Music (wy)
@@ -163,6 +388,17 @@ public extension LXPlatformCatalogProvider {
         }
 
         var updated = playlist
+        if let name = pl["name"] as? String, !name.isEmpty {
+            updated.title = decodeHTMLEntities(name)
+        }
+        if let creatorName = (pl["creator"] as? [String: Any])?["nickname"] as? String, !creatorName.isEmpty {
+            updated.creator = decodeHTMLEntities(creatorName)
+        }
+        if let coverRaw = pl["coverImgUrl"] as? String, !coverRaw.isEmpty {
+            var cover = upgradeToHTTPS(coverRaw)
+            if !cover.contains("?") { cover += "?param=400y400" }
+            updated.coverURL = cover
+        }
         if let desc = pl["description"] as? String, !desc.isEmpty {
             updated.descriptionText = decodeHTMLEntities(desc)
         }
@@ -179,9 +415,19 @@ public extension LXPlatformCatalogProvider {
             }
 
         let songItems: [[String: Any]]
-        if trackIds.count > ((pl["tracks"] as? [[String: Any]])?.count ?? 0),
-           let fullSongs = await fetchNetEaseSongsByIds(trackIds) {
-            songItems = fullSongs
+        if trackIds.count > ((pl["tracks"] as? [[String: Any]])?.count ?? 0) {
+            var batched: [[String: Any]] = []
+            let chunkSize = 200
+            var offset = 0
+            while offset < trackIds.count {
+                let end = min(offset + chunkSize, trackIds.count)
+                let slice = Array(trackIds[offset..<end])
+                if let chunkSongs = await fetchNetEaseSongsByIds(slice) {
+                    batched.append(contentsOf: chunkSongs)
+                }
+                offset = end
+            }
+            songItems = batched.isEmpty ? ((pl["tracks"] as? [[String: Any]]) ?? []) : batched
         } else {
             songItems = (pl["tracks"] as? [[String: Any]]) ?? []
         }
@@ -308,7 +554,7 @@ public extension LXPlatformCatalogProvider {
         return RemotePlaylistPage(playlists: playlists, page: page, hasMore: hasMore, sourceKey: "tx")
     }
 
-    private func fetchQQPlaylistDetail(playlist: RemotePlaylist) async -> RemotePlaylistDetail {
+    private func fetchQQPlaylistDetail(playlist: RemotePlaylist, limit: Int) async -> RemotePlaylistDetail {
         // 1. Primary endpoint: c.y.qq.com cdinfo
         if let url = URL(string: "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=\(playlist.remoteId)&format=json") {
             var req = URLRequest(url: url)
@@ -321,12 +567,21 @@ public extension LXPlatformCatalogProvider {
                let songs = cd["songlist"] as? [[String: Any]],
                !songs.isEmpty {
                 var updated = playlist
+                if let dissname = cd["dissname"] as? String, !dissname.isEmpty {
+                    updated.title = decodeHTMLEntities(dissname)
+                }
+                if let logo = cd["logo"] as? String, !logo.isEmpty {
+                    updated.coverURL = upgradeToHTTPS(logo)
+                }
+                if let nick = (cd["nickname"] as? String ?? cd["nick"] as? String), !nick.isEmpty {
+                    updated.creator = decodeHTMLEntities(nick)
+                }
                 if let desc = cd["desc"] as? String, !desc.isEmpty {
                     updated.descriptionText = stripHTMLTags(decodeHTMLEntities(desc))
                 }
                 updated.trackCount = songs.count
 
-                let tracks: [Track] = songs.compactMap { item in
+                let tracks: [Track] = songs.prefix(limit).compactMap { item in
                     guard let mid = item["songmid"] as? String, !mid.isEmpty else { return nil }
                     let title = decodeHTMLEntities((item["songname"] as? String) ?? "")
                     guard !title.isEmpty else { return nil }
@@ -369,7 +624,7 @@ public extension LXPlatformCatalogProvider {
                         "userinfo": 1,
                         "tag": 1,
                         "song_begin": 0,
-                        "song_num": 100
+                        "song_num": limit
                     ]
                 ]
             ]
@@ -387,9 +642,19 @@ public extension LXPlatformCatalogProvider {
                    let songs = data["songlist"] as? [[String: Any]],
                    !songs.isEmpty {
                     var updated = playlist
-                    if let dirinfo = data["dirinfo"] as? [String: Any],
-                       let desc = dirinfo["desc"] as? String, !desc.isEmpty {
-                        updated.descriptionText = stripHTMLTags(decodeHTMLEntities(desc))
+                    if let dirinfo = data["dirinfo"] as? [String: Any] {
+                        if let title = dirinfo["title"] as? String, !title.isEmpty {
+                            updated.title = decodeHTMLEntities(title)
+                        }
+                        if let picurl = dirinfo["picurl"] as? String, !picurl.isEmpty {
+                            updated.coverURL = upgradeToHTTPS(picurl)
+                        }
+                        if let nick = (dirinfo["creator"] as? [String: Any])?["nick"] as? String, !nick.isEmpty {
+                            updated.creator = decodeHTMLEntities(nick)
+                        }
+                        if let desc = dirinfo["desc"] as? String, !desc.isEmpty {
+                            updated.descriptionText = stripHTMLTags(decodeHTMLEntities(desc))
+                        }
                     }
                     updated.trackCount = songs.count
 
@@ -509,6 +774,15 @@ public extension LXPlatformCatalogProvider {
         }
 
         var updated = playlist
+        if let title = json["title"] as? String, !title.isEmpty {
+            updated.title = decodeHTMLEntities(title)
+        }
+        if let pic = (json["pic"] as? String ?? json["pic200"] as? String), !pic.isEmpty {
+            updated.coverURL = upgradeToHTTPS(pic)
+        }
+        if let uname = json["uname"] as? String, !uname.isEmpty {
+            updated.creator = decodeHTMLEntities(uname)
+        }
         if let info = json["info"] as? String, !info.isEmpty {
             updated.descriptionText = decodeHTMLEntities(info)
         }
@@ -671,6 +945,27 @@ public extension LXPlatformCatalogProvider {
         }
 
         var updated = playlist
+        if updated.title.isEmpty || updated.coverURL == nil {
+            if let infoURL = URL(string: "http://mobilecdn.kugou.com/api/v3/special/info?specialid=\(playlist.remoteId)") {
+                var infoReq = URLRequest(url: infoURL)
+                infoReq.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+                if let infoJSON = await fetchJSONDictionary(infoReq),
+                   let infoData = infoJSON["data"] as? [String: Any] {
+                    if let sname = infoData["specialname"] as? String, !sname.isEmpty {
+                        updated.title = decodeHTMLEntities(sname)
+                    }
+                    if let rawImg = infoData["imgurl"] as? String, !rawImg.isEmpty {
+                        updated.coverURL = normalizeKugouImageURL(rawImg)
+                    }
+                    if let nick = (infoData["nickname"] as? String ?? infoData["username"] as? String), !nick.isEmpty {
+                        updated.creator = decodeHTMLEntities(nick)
+                    }
+                    if let intro = infoData["intro"] as? String, !intro.isEmpty {
+                        updated.descriptionText = decodeHTMLEntities(intro)
+                    }
+                }
+            }
+        }
         updated.trackCount = tracks.count
         return RemotePlaylistDetail(playlist: updated, tracks: tracks)
     }
@@ -779,6 +1074,28 @@ public extension LXPlatformCatalogProvider {
         }
 
         var updated = playlist
+        if updated.title.isEmpty || updated.coverURL == nil {
+            if let infoURL = URL(string: "https://app.c.nf.migu.cn/MIGUM2.0/v1.0/user/queryMusicListDetail.do?musicListId=\(playlist.remoteId)") {
+                var infoReq = URLRequest(url: infoURL)
+                infoReq.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
+                infoReq.setValue("https://music.migu.cn/", forHTTPHeaderField: "Referer")
+                if let infoJSON = await fetchJSONDictionary(infoReq) {
+                    let infoObj = (infoJSON["musicList"] as? [String: Any]) ?? infoJSON
+                    if let mName = infoObj["musicListName"] as? String, !mName.isEmpty {
+                        updated.title = decodeHTMLEntities(mName)
+                    }
+                    if let img = (infoObj["imgUrl"] as? String ?? infoObj["image"] as? String), !img.isEmpty {
+                        updated.coverURL = upgradeToHTTPS(img)
+                    }
+                    if let creator = infoObj["userName"] as? String, !creator.isEmpty {
+                        updated.creator = decodeHTMLEntities(creator)
+                    }
+                    if let summary = infoObj["summary"] as? String, !summary.isEmpty {
+                        updated.descriptionText = decodeHTMLEntities(summary)
+                    }
+                }
+            }
+        }
         updated.trackCount = tracks.count
         return RemotePlaylistDetail(playlist: updated, tracks: tracks)
     }

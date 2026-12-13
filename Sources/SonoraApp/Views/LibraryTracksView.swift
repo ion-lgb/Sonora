@@ -1,5 +1,6 @@
 import AppKit
 import SonoraCore
+import SonoraPlugins
 import SwiftUI
 
 struct LibraryTracksView: View {
@@ -8,47 +9,85 @@ struct LibraryTracksView: View {
     let subtitle: String?
     let tracks: [Track]
     var showSourceBadge: Bool = false
+    var playlist: Playlist? = nil
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title)
-                            .font(.system(size: 28, weight: .bold))
-                        if let subtitle {
-                            Text(subtitle)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                if let playlist, playlist.isRemoteSynced {
+                    syncedPlaylistHeader(playlist)
+                } else {
+                    HStack(alignment: .bottom) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title)
+                                .font(.system(size: 28, weight: .bold))
+                            if let subtitle {
+                                Text(subtitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if !tracks.isEmpty {
+                            HStack(spacing: 10) {
+                                Button {
+                                    if let first = tracks.first {
+                                        appState.isShuffle = false
+                                        appState.play(track: first, in: tracks)
+                                    }
+                                } label: {
+                                    Label("全部播放", systemImage: "play.fill")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(appState.themeManager.accentColor)
+
+                                Button {
+                                    if let rnd = tracks.randomElement() {
+                                        appState.isShuffle = true
+                                        appState.play(track: rnd, in: tracks)
+                                    }
+                                } label: {
+                                    Label("随机", systemImage: "shuffle")
+                                }
+                                .buttonStyle(.bordered)
+                            }
                         }
                     }
-                    Spacer()
-                    if !tracks.isEmpty {
-                        HStack(spacing: 10) {
-                            Button {
-                                if let first = tracks.first {
-                                    appState.isShuffle = false
-                                    appState.play(track: first, in: tracks)
-                                }
-                            } label: {
-                                Label("全部播放", systemImage: "play.fill")
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(appState.themeManager.accentColor)
+                    .padding(.top, 4)
+                }
 
-                            Button {
-                                if let rnd = tracks.randomElement() {
-                                    appState.isShuffle = true
-                                    appState.play(track: rnd, in: tracks)
-                                }
-                            } label: {
-                                Label("随机", systemImage: "shuffle")
+                if let syncMsg = appState.playlistSyncMessage, playlist != nil {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(appState.themeManager.accentColor)
+                        Text(syncMsg)
+                            .font(.system(size: 12.5))
+                        Spacer()
+                        Button {
+                            appState.playlistSyncMessage = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(appState.themeManager.accentColor.opacity(0.10))
+                    )
+                    .task(id: syncMsg) {
+                        try? await Task.sleep(for: .seconds(4))
+                        if appState.playlistSyncMessage == syncMsg {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                appState.playlistSyncMessage = nil
                             }
-                            .buttonStyle(.bordered)
                         }
                     }
                 }
-                .padding(.top, 4)
 
                 if tracks.isEmpty {
                     VStack(spacing: 12) {
@@ -57,7 +96,7 @@ struct LibraryTracksView: View {
                             .foregroundStyle(.secondary.opacity(0.6))
                         Text("暂无曲目")
                             .font(.title3.weight(.semibold))
-                        Text("点击左下角“导入音乐”扫描本地文件夹，或通过在线搜索发现并播放第三方源歌曲。")
+                        Text("点击左下角“导入本地音乐”扫描文件夹，或通过侧边栏播放列表「+」导入在线歌单。")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -71,6 +110,116 @@ struct LibraryTracksView: View {
         }
         .contentMargins(.bottom, 96, for: .scrollContent)
     }
+
+    @ViewBuilder
+    private func syncedPlaylistHeader(_ playlist: Playlist) -> some View {
+        let isSyncing = appState.syncingPlaylistIDs.contains(playlist.id)
+        let platformName = playlist.remoteSourceKey.map { LXPlatformInfo.displayName(for: $0) } ?? "在线平台"
+
+        HStack(alignment: .bottom, spacing: 20) {
+            ArtworkThumbView(
+                artworkPath: playlist.artworkPath,
+                artworkURL: playlist.artworkURL ?? tracks.first?.artworkURL,
+                size: 148,
+                cornerRadius: 12
+            )
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(platformName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(appState.themeManager.accentColor.opacity(0.14)))
+                        .foregroundStyle(appState.themeManager.accentColor)
+
+                    if let lastSynced = playlist.lastSyncedAt {
+                        Text("上次同步：\(Self.relativeSyncFormatter.localizedString(for: lastSynced, relativeTo: Date()))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Text(playlist.name)
+                    .font(.system(size: 24, weight: .bold))
+                    .lineLimit(2)
+
+                if !playlist.descriptionText.isEmpty {
+                    Text(playlist.descriptionText)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        if let first = tracks.first {
+                            appState.isShuffle = false
+                            appState.play(track: first, in: tracks)
+                        }
+                    } label: {
+                        Label("全部播放", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(appState.themeManager.accentColor)
+                    .disabled(tracks.isEmpty)
+
+                    Button {
+                        if let rnd = tracks.randomElement() {
+                            appState.isShuffle = true
+                            appState.play(track: rnd, in: tracks)
+                        }
+                    } label: {
+                        Label("随机", systemImage: "shuffle")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(tracks.isEmpty)
+
+                    Button {
+                        Task { await appState.syncRemotePlaylist(id: playlist.id, force: true, silent: false) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            if isSyncing {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                            }
+                            Text(isSyncing ? "同步中..." : "立即同步")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isSyncing)
+
+                    Spacer()
+
+                    Toggle(
+                        "自动更新",
+                        isOn: Binding(
+                            get: { playlist.autoSync },
+                            set: { enabled in
+                                Task { await appState.setPlaylistAutoSync(id: playlist.id, enabled: enabled) }
+                            }
+                        )
+                    )
+                    .font(.system(size: 12.5))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help("开启后在启动应用、打开歌单及后台定时自动拉取最新曲目")
+                }
+                .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.top, 4)
+    }
+
+    private static let relativeSyncFormatter: RelativeDateTimeFormatter = {
+        let f = RelativeDateTimeFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.unitsStyle = .short
+        return f
+    }()
 }
 
 struct TrackTableListView: View {

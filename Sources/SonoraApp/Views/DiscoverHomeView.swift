@@ -339,6 +339,22 @@ struct DiscoverHomeView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(tracks.isEmpty)
+
+                            let isSaved = appState.isRemotePlaylistSaved(playlist)
+                            Button {
+                                Task {
+                                    await appState.toggleSaveRemotePlaylist(playlist, prefetchedTracks: tracks)
+                                }
+                            } label: {
+                                Label(isSaved ? "已收藏歌单" : "收藏歌单", systemImage: isSaved ? "heart.fill" : "heart")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(isSaved ? appState.themeManager.accentColor : .primary)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8.5)
+                                    .sonoraGlassCapsule(interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .help(isSaved ? "已加入侧边栏播放列表并自动同步，点击取消收藏" : "收藏到侧边栏播放列表并自动同步更新")
                         }
                         .padding(.top, 8)
                     }

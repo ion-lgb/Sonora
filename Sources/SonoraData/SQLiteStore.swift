@@ -359,20 +359,41 @@ public actor SQLiteStore {
 
     // MARK: - Playlists
 
-    public func createPlaylist(name: String, descriptionText: String = "") throws -> Playlist {
+    public func createPlaylist(
+        name: String,
+        descriptionText: String = "",
+        artworkURL: String? = nil,
+        remoteSourceKey: String? = nil,
+        remotePlaylistId: String? = nil,
+        remoteShareURL: String? = nil,
+        autoSync: Bool = false,
+        lastSyncedAt: Date? = nil
+    ) throws -> Playlist {
         let db = try requireDB()
         let now = Date()
         let playlist = Playlist(
             id: UUID().uuidString,
             name: name,
             descriptionText: descriptionText,
+            artworkURL: artworkURL,
             createdAt: now,
             updatedAt: now,
-            trackCount: 0
+            trackCount: 0,
+            remoteSourceKey: remoteSourceKey,
+            remotePlaylistId: remotePlaylistId,
+            remoteShareURL: remoteShareURL,
+            autoSync: autoSync,
+            lastSyncedAt: lastSyncedAt
         )
 
         var stmt: OpaquePointer?
-        let sql = "INSERT INTO playlists (id, name, description_text, artwork_path, is_system, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?);"
+        let sql = """
+        INSERT INTO playlists (
+            id, name, description_text, artwork_path, artwork_url, is_system,
+            created_at, updated_at, remote_source_key, remote_playlist_id,
+            remote_share_url, auto_sync, last_synced_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
             throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
         }
@@ -381,13 +402,171 @@ public actor SQLiteStore {
         bindText(stmt, 2, playlist.name)
         bindText(stmt, 3, playlist.descriptionText)
         bindOptionalText(stmt, 4, playlist.artworkPath)
-        sqlite3_bind_int(stmt, 5, 0)
-        sqlite3_bind_double(stmt, 6, playlist.createdAt.timeIntervalSince1970)
-        sqlite3_bind_double(stmt, 7, playlist.updatedAt.timeIntervalSince1970)
+        bindOptionalText(stmt, 5, playlist.artworkURL)
+        sqlite3_bind_int(stmt, 6, 0)
+        sqlite3_bind_double(stmt, 7, playlist.createdAt.timeIntervalSince1970)
+        sqlite3_bind_double(stmt, 8, playlist.updatedAt.timeIntervalSince1970)
+        bindOptionalText(stmt, 9, playlist.remoteSourceKey)
+        bindOptionalText(stmt, 10, playlist.remotePlaylistId)
+        bindOptionalText(stmt, 11, playlist.remoteShareURL)
+        sqlite3_bind_int(stmt, 12, playlist.autoSync ? 1 : 0)
+        bindOptionalDouble(stmt, 13, playlist.lastSyncedAt?.timeIntervalSince1970)
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
         }
         return playlist
+    }
+
+    public func upsertRemotePlaylist(
+        remoteSourceKey: String,
+        remotePlaylistId: String,
+        remoteShareURL: String?,
+        name: String,
+        descriptionText: String,
+        artworkURL: String?,
+        autoSync: Bool,
+        tracks: [Track]
+    ) throws -> Playlist {
+        let normalizedSource = remoteSourceKey.lowercased()
+        let existing = try fetchPlaylists().first {
+            $0.remoteSourceKey?.lowercased() == normalizedSource && $0.remotePlaylistId == remotePlaylistId
+        }
+        let targetId: String
+        if let existing {
+            targetId = existing.id
+            try setPlaylistAutoSync(id: targetId, enabled: autoSync)
+            if let remoteShareURL, !remoteShareURL.isEmpty {
+                let db = try requireDB()
+                var stmt: OpaquePointer?
+                if sqlite3_prepare_v2(db, "UPDATE playlists SET remote_share_url = ? WHERE id = ?;", -1, &stmt, nil) == SQLITE_OK {
+                    bindText(stmt, 1, remoteShareURL)
+                    bindText(stmt, 2, targetId)
+                    _ = sqlite3_step(stmt)
+                    sqlite3_finalize(stmt)
+                }
+            }
+        } else {
+            let created = try createPlaylist(
+                name: name,
+                descriptionText: descriptionText,
+                artworkURL: artworkURL,
+                remoteSourceKey: normalizedSource,
+                remotePlaylistId: remotePlaylistId,
+                remoteShareURL: remoteShareURL,
+                autoSync: autoSync,
+                lastSyncedAt: Date()
+            )
+            targetId = created.id
+        }
+
+        return try replacePlaylistTracks(
+            playlistId: targetId,
+            name: name,
+            descriptionText: descriptionText,
+            artworkURL: artworkURL,
+            tracks: tracks,
+            markSyncedNow: true
+        )
+    }
+
+    public func replacePlaylistTracks(
+        playlistId: String,
+        name: String? = nil,
+        descriptionText: String? = nil,
+        artworkURL: String? = nil,
+        tracks: [Track],
+        markSyncedNow: Bool = true
+    ) throws -> Playlist {
+        if !tracks.isEmpty {
+            try upsertTracks(tracks)
+        }
+        let db = try requireDB()
+        let now = Date()
+        let nowTS = now.timeIntervalSince1970
+
+        try Migrations.execute(db: db, sql: "BEGIN IMMEDIATE TRANSACTION;")
+        do {
+            var delStmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "DELETE FROM playlist_items WHERE playlist_id = ?;", -1, &delStmt, nil) == SQLITE_OK else {
+                throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+            }
+            defer { sqlite3_finalize(delStmt) }
+            bindText(delStmt, 1, playlistId)
+            guard sqlite3_step(delStmt) == SQLITE_DONE else {
+                throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+            }
+
+            if !tracks.isEmpty {
+                var insStmt: OpaquePointer?
+                let insSQL = "INSERT OR IGNORE INTO playlist_items (playlist_id, track_id, sort_order, added_at) VALUES (?, ?, ?, ?);"
+                guard sqlite3_prepare_v2(db, insSQL, -1, &insStmt, nil) == SQLITE_OK else {
+                    throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+                }
+                defer { sqlite3_finalize(insStmt) }
+
+                for (idx, track) in tracks.enumerated() {
+                    sqlite3_reset(insStmt)
+                    sqlite3_clear_bindings(insStmt)
+                    bindText(insStmt, 1, playlistId)
+                    bindText(insStmt, 2, track.id)
+                    sqlite3_bind_int(insStmt, 3, Int32(idx))
+                    sqlite3_bind_double(insStmt, 4, nowTS)
+                    guard sqlite3_step(insStmt) == SQLITE_DONE else {
+                        throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+                    }
+                }
+            }
+
+            var updStmt: OpaquePointer?
+            let updSQL = """
+            UPDATE playlists
+            SET name = COALESCE(NULLIF(?, ''), name),
+                description_text = COALESCE(?, description_text),
+                artwork_url = COALESCE(NULLIF(?, ''), artwork_url),
+                updated_at = ?,
+                last_synced_at = CASE WHEN ? = 1 THEN ? ELSE last_synced_at END
+            WHERE id = ?;
+            """
+            guard sqlite3_prepare_v2(db, updSQL, -1, &updStmt, nil) == SQLITE_OK else {
+                throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+            }
+            defer { sqlite3_finalize(updStmt) }
+            bindOptionalText(updStmt, 1, name)
+            bindOptionalText(updStmt, 2, descriptionText)
+            bindOptionalText(updStmt, 3, artworkURL)
+            sqlite3_bind_double(updStmt, 4, nowTS)
+            sqlite3_bind_int(updStmt, 5, markSyncedNow ? 1 : 0)
+            sqlite3_bind_double(updStmt, 6, nowTS)
+            bindText(updStmt, 7, playlistId)
+            guard sqlite3_step(updStmt) == SQLITE_DONE else {
+                throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+            }
+
+            try Migrations.execute(db: db, sql: "COMMIT;")
+        } catch {
+            try? Migrations.execute(db: db, sql: "ROLLBACK;")
+            throw error
+        }
+
+        if let updated = try fetchPlaylists().first(where: { $0.id == playlistId }) {
+            return updated
+        }
+        return Playlist(id: playlistId, name: name ?? "播放列表", trackCount: tracks.count, lastSyncedAt: now)
+    }
+
+    public func setPlaylistAutoSync(id: String, enabled: Bool) throws {
+        let db = try requireDB()
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "UPDATE playlists SET auto_sync = ?, updated_at = ? WHERE id = ?;", -1, &stmt, nil) == SQLITE_OK else {
+            throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+        }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int(stmt, 1, enabled ? 1 : 0)
+        sqlite3_bind_double(stmt, 2, Date().timeIntervalSince1970)
+        bindText(stmt, 3, id)
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw SQLiteError.stepFailed(Migrations.errorMessage(db: db))
+        }
     }
 
     public func renamePlaylist(id: String, name: String) throws {
@@ -421,8 +600,10 @@ public actor SQLiteStore {
     public func fetchPlaylists() throws -> [Playlist] {
         let db = try requireDB()
         let sql = """
-        SELECT p.id, p.name, p.description_text, p.artwork_path, p.is_system, p.created_at, p.updated_at,
-               (SELECT COUNT(*) FROM playlist_items pi WHERE pi.playlist_id = p.id) AS track_count
+        SELECT p.id, p.name, p.description_text, p.artwork_path, p.artwork_url, p.is_system,
+               p.created_at, p.updated_at,
+               (SELECT COUNT(*) FROM playlist_items pi WHERE pi.playlist_id = p.id) AS track_count,
+               p.remote_source_key, p.remote_playlist_id, p.remote_share_url, p.auto_sync, p.last_synced_at
         FROM playlists p
         ORDER BY p.created_at ASC;
         """
@@ -440,10 +621,16 @@ public actor SQLiteStore {
                     name: columnText(stmt, 1) ?? "",
                     descriptionText: columnText(stmt, 2) ?? "",
                     artworkPath: columnText(stmt, 3),
-                    isSystem: sqlite3_column_int(stmt, 4) != 0,
-                    createdAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 5)),
-                    updatedAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 6)),
-                    trackCount: Int(sqlite3_column_int(stmt, 7))
+                    artworkURL: columnText(stmt, 4),
+                    isSystem: sqlite3_column_int(stmt, 5) != 0,
+                    createdAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 6)),
+                    updatedAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 7)),
+                    trackCount: Int(sqlite3_column_int(stmt, 8)),
+                    remoteSourceKey: columnText(stmt, 9),
+                    remotePlaylistId: columnText(stmt, 10),
+                    remoteShareURL: columnText(stmt, 11),
+                    autoSync: sqlite3_column_int(stmt, 12) != 0,
+                    lastSyncedAt: columnOptionalDouble(stmt, 13).map { Date(timeIntervalSince1970: $0) }
                 )
             )
         }

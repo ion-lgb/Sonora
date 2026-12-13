@@ -5,6 +5,10 @@ struct SidebarView: View {
     @Bindable var appState: AppState
     @State private var showNewPlaylistAlert = false
     @State private var newPlaylistName = ""
+    @State private var showImportPlaylistSheet = false
+    @State private var importShareInput = ""
+    @State private var importPlatform: String = "auto"
+    @State private var importAutoSync = true
 
     var body: some View {
         List(selection: Binding(
@@ -38,22 +42,45 @@ struct SidebarView: View {
                 sidebarRow("我喜欢的音乐", icon: "heart.fill", tag: .favorites, iconTint: appState.themeManager.accentColor)
                 ForEach(appState.playlists) { playlist in
                     Label {
-                        HStack {
+                        HStack(spacing: 5) {
                             Text(playlist.name)
                                 .lineLimit(1)
                             Spacer()
-                            if playlist.trackCount > 0 {
+                            if appState.syncingPlaylistIDs.contains(playlist.id) {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .scaleEffect(0.75)
+                            } else if playlist.trackCount > 0 {
                                 Text("\(playlist.trackCount)")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
                         }
                     } icon: {
-                        Image(systemName: "music.note.list")
+                        Image(systemName: playlist.isRemoteSynced ? "music.note.list" : "music.note.list")
                             .foregroundStyle(appState.themeManager.accentColor)
                     }
                     .tag(SidebarDestination.playlist(playlist.id))
                     .contextMenu {
+                        if playlist.isRemoteSynced {
+                            Button {
+                                Task { await appState.syncRemotePlaylist(id: playlist.id, force: true, silent: false) }
+                            } label: {
+                                Label("立即同步歌单", systemImage: "arrow.triangle.2.circlepath")
+                            }
+
+                            Button {
+                                Task { await appState.setPlaylistAutoSync(id: playlist.id, enabled: !playlist.autoSync) }
+                            } label: {
+                                Label(
+                                    playlist.autoSync ? "关闭自动更新" : "开启自动更新",
+                                    systemImage: playlist.autoSync ? "bolt.slash" : "bolt"
+                                )
+                            }
+
+                            Divider()
+                        }
+
                         Button("删除播放列表", role: .destructive) {
                             Task { await appState.deletePlaylist(playlist) }
                         }
@@ -63,16 +90,32 @@ struct SidebarView: View {
                 HStack {
                     Text("播放列表")
                     Spacer()
-                    Button {
-                        newPlaylistName = ""
-                        showNewPlaylistAlert = true
+                    Menu {
+                        Button {
+                            appState.playlistImportError = nil
+                            importShareInput = ""
+                            importPlatform = "auto"
+                            importAutoSync = true
+                            showImportPlaylistSheet = true
+                        } label: {
+                            Label("导入在线歌单...", systemImage: "link.badge.plus")
+                        }
+
+                        Button {
+                            newPlaylistName = ""
+                            showNewPlaylistAlert = true
+                        } label: {
+                            Label("新建本地播放列表...", systemImage: "plus")
+                        }
                     } label: {
                         Image(systemName: "plus")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .help("新建播放列表")
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("导入在线歌单或新建播放列表")
                 }
             }
 
@@ -137,6 +180,96 @@ struct SidebarView: View {
                 Task { await appState.createPlaylist(name: newPlaylistName) }
             }
         }
+        .sheet(isPresented: $showImportPlaylistSheet) {
+            importRemotePlaylistSheet
+        }
+    }
+
+    private var importRemotePlaylistSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("导入在线歌单")
+                .font(.headline)
+
+            Text("粘贴网易云、QQ 音乐、酷我、酷狗或咪咕的歌单分享链接（可直接粘贴整段分享文案或短链）。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            TextField("https://music.163.com/playlist?id=... 或完整分享文案", text: $importShareInput, axis: .vertical)
+                .lineLimit(2...4)
+                .textFieldStyle(.roundedBorder)
+
+            HStack(spacing: 12) {
+                Text("平台识别")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+                Picker("平台识别", selection: $importPlatform) {
+                    Text("自动识别链接").tag("auto")
+                    Text("网易云音乐").tag("wy")
+                    Text("QQ 音乐").tag("tx")
+                    Text("酷我音乐").tag("kw")
+                    Text("酷狗音乐").tag("kg")
+                    Text("咪咕音乐").tag("mg")
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 150)
+
+                Spacer()
+
+                Toggle("自动同步更新", isOn: $importAutoSync)
+                    .font(.system(size: 12.5))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help("启动应用、打开歌单或后台定时自动同步平台新增曲目")
+            }
+
+            if let err = appState.playlistImportError {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text(err)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+
+            HStack {
+                if appState.isImportingRemotePlaylist {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("正在解析链接并拉取曲目...")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("取消") {
+                    showImportPlaylistSheet = false
+                }
+                .keyboardShortcut(.cancelAction)
+
+                Button("导入歌单") {
+                    Task {
+                        let pref = importPlatform == "auto" ? nil : importPlatform
+                        if await appState.importRemotePlaylist(
+                            shareInput: importShareInput,
+                            preferredPlatform: pref,
+                            autoSync: importAutoSync
+                        ) != nil {
+                            showImportPlaylistSheet = false
+                        }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(appState.themeManager.accentColor)
+                .disabled(
+                    appState.isImportingRemotePlaylist
+                    || importShareInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
     }
 
     @ViewBuilder

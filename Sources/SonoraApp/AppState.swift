@@ -87,6 +87,10 @@ public final class AppState {
     public private(set) var favoriteTrackIDs: Set<String> = []
     public var playlists: [Playlist] = []
     public var selectedPlaylistTracks: [Track] = []
+    public var isImportingRemotePlaylist: Bool = false
+    public var playlistImportError: String?
+    public var syncingPlaylistIDs: Set<String> = []
+    public var playlistSyncMessage: String?
     public var watchedFolders: [WatchedFolder] = []
     public var recentlyPlayed: [PlayHistoryEntry] = []
     public var isScanning: Bool = false
@@ -163,6 +167,7 @@ public final class AppState {
     private var playGeneration: UInt64 = 0
     private var qualitySwitchGeneration: UInt64 = 0
     private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var playlistAutoSyncTask: Task<Void, Never>?
     private var lastNowPlayingPushTime: CFAbsoluteTime = 0
     private var lastNowPlayingState: PlaybackState = .stopped
     private var didBootstrap = false
@@ -261,6 +266,12 @@ public final class AppState {
         }
         menuBarController?.refreshStatusTitle()
         await loadHomePlaylists(forceRefresh: false)
+        if attachSystemUI {
+            startPeriodicPlaylistAutoSync()
+            Task { @MainActor [weak self] in
+                await self?.syncAllAutoSyncPlaylists(force: false)
+            }
+        }
     }
 
     // MARK: - Home Online Playlists (歌单广场)
@@ -560,6 +571,200 @@ public final class AppState {
 
     public func loadPlaylistTracks(playlistId: String) async {
         selectedPlaylistTracks = (try? await store.fetchPlaylistTracks(playlistId: playlistId)) ?? []
+        if let pl = playlists.first(where: { $0.id == playlistId }), pl.isRemoteSynced && pl.autoSync {
+            Task { @MainActor [weak self] in
+                await self?.syncRemotePlaylist(id: playlistId, force: false, silent: true)
+            }
+        }
+    }
+
+    // MARK: - Remote Playlist Import, Save & Auto-Sync
+
+    public func savedPlaylist(for remote: RemotePlaylist) -> Playlist? {
+        let key = remote.sourceKey.lowercased()
+        return playlists.first {
+            $0.remoteSourceKey?.lowercased() == key && $0.remotePlaylistId == remote.remoteId
+        }
+    }
+
+    public func isRemotePlaylistSaved(_ remote: RemotePlaylist) -> Bool {
+        savedPlaylist(for: remote) != nil
+    }
+
+    @discardableResult
+    public func importRemotePlaylist(
+        shareInput: String,
+        preferredPlatform: String? = nil,
+        autoSync: Bool = true
+    ) async -> Playlist? {
+        let trimmed = shareInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            playlistImportError = "请粘贴歌单分享链接或歌单 ID。"
+            return nil
+        }
+
+        playlistImportError = nil
+        playlistSyncMessage = nil
+        isImportingRemotePlaylist = true
+        defer { isImportingRemotePlaylist = false }
+
+        guard let resolved = await pluginManager.resolveAndFetchRemotePlaylist(
+            fromShareInput: trimmed,
+            preferredPlatform: preferredPlatform,
+            limit: 500
+        ) else {
+            playlistImportError = "无法识别该歌单链接或拉取曲目失败，请确认歌单已设为公开（支持网易云、QQ 音乐、酷我、酷狗、咪咕）。"
+            return nil
+        }
+
+        let pl = resolved.detail.playlist
+        let tracks = resolved.detail.tracks
+        do {
+            let saved = try await store.upsertRemotePlaylist(
+                remoteSourceKey: pl.sourceKey,
+                remotePlaylistId: pl.remoteId,
+                remoteShareURL: resolved.resolvedShareURL ?? trimmed,
+                name: pl.title,
+                descriptionText: pl.descriptionText,
+                artworkURL: pl.coverURL,
+                autoSync: autoSync,
+                tracks: tracks
+            )
+            await reloadLibraryAndPlaylists()
+            selectedDestination = .playlist(saved.id)
+            selectedPlaylistTracks = (try? await store.fetchPlaylistTracks(playlistId: saved.id)) ?? tracks
+            playlistSyncMessage = "已导入「\(saved.name)」（共 \(tracks.count) 首）"
+            return saved
+        } catch {
+            playlistImportError = "保存歌单失败：\(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    public func toggleSaveRemotePlaylist(_ remote: RemotePlaylist, prefetchedTracks: [Track]? = nil) async {
+        if let existing = savedPlaylist(for: remote) {
+            await deletePlaylist(existing)
+            playlistSyncMessage = "已取消收藏歌单「\(existing.name)」"
+            return
+        }
+
+        let detail: RemotePlaylistDetail
+        if let prefetchedTracks, !prefetchedTracks.isEmpty {
+            detail = RemotePlaylistDetail(playlist: remote, tracks: prefetchedTracks)
+        } else {
+            detail = await pluginManager.fetchRemotePlaylistDetail(playlist: remote, limit: 500)
+        }
+
+        do {
+            let saved = try await store.upsertRemotePlaylist(
+                remoteSourceKey: detail.playlist.sourceKey,
+                remotePlaylistId: detail.playlist.remoteId,
+                remoteShareURL: nil,
+                name: detail.playlist.title.isEmpty ? remote.title : detail.playlist.title,
+                descriptionText: detail.playlist.descriptionText.isEmpty ? remote.descriptionText : detail.playlist.descriptionText,
+                artworkURL: detail.playlist.coverURL ?? remote.coverURL,
+                autoSync: true,
+                tracks: detail.tracks
+            )
+            await reloadLibraryAndPlaylists()
+            playlistSyncMessage = "已收藏歌单「\(saved.name)」到播放列表并开启自动更新"
+        } catch {
+            playlistImportError = "收藏歌单失败：\(error.localizedDescription)"
+        }
+    }
+
+    public func setPlaylistAutoSync(id: String, enabled: Bool) async {
+        try? await store.setPlaylistAutoSync(id: id, enabled: enabled)
+        await reloadLibraryAndPlaylists()
+        if enabled {
+            await syncRemotePlaylist(id: id, force: true, silent: false)
+        }
+    }
+
+    public func syncRemotePlaylist(id: String, force: Bool = false, silent: Bool = false) async {
+        guard !syncingPlaylistIDs.contains(id) else { return }
+        guard let playlist = playlists.first(where: { $0.id == id }),
+              let src = playlist.remoteSourceKey, !src.isEmpty,
+              let rid = playlist.remotePlaylistId, !rid.isEmpty else {
+            return
+        }
+
+        if !force, let lastSynced = playlist.lastSyncedAt, Date().timeIntervalSince(lastSynced) < 300 {
+            return
+        }
+
+        syncingPlaylistIDs.insert(id)
+        defer { syncingPlaylistIDs.remove(id) }
+
+        let seed = RemotePlaylist(
+            remoteId: rid,
+            sourceKey: src,
+            title: playlist.name,
+            descriptionText: playlist.descriptionText,
+            coverURL: playlist.artworkURL
+        )
+        let detail = await pluginManager.fetchRemotePlaylistDetail(playlist: seed, limit: 500)
+
+        // Never wipe existing tracks on a transient network error
+        if detail.tracks.isEmpty && playlist.trackCount > 0 {
+            if !silent {
+                playlistSyncMessage = "同步失败：未能获取到远端曲目，已保留本地缓存"
+            }
+            return
+        }
+
+        let oldIds = Set(((try? await store.fetchPlaylistTracks(playlistId: id)) ?? []).map(\.id))
+        let newIds = Set(detail.tracks.map(\.id))
+        let added = newIds.subtracting(oldIds).count
+        let removed = oldIds.subtracting(newIds).count
+
+        do {
+            _ = try await store.replacePlaylistTracks(
+                playlistId: id,
+                name: detail.playlist.title.isEmpty ? nil : detail.playlist.title,
+                descriptionText: detail.playlist.descriptionText.isEmpty ? nil : detail.playlist.descriptionText,
+                artworkURL: detail.playlist.coverURL,
+                tracks: detail.tracks,
+                markSyncedNow: true
+            )
+            await reloadLibraryAndPlaylists()
+            if case .playlist(let activeId) = selectedDestination, activeId == id {
+                selectedPlaylistTracks = (try? await store.fetchPlaylistTracks(playlistId: id)) ?? detail.tracks
+            }
+            if !silent {
+                if added > 0 && removed > 0 {
+                    playlistSyncMessage = "同步完成：新增 \(added) 首，移除 \(removed) 首"
+                } else if added > 0 {
+                    playlistSyncMessage = "同步完成：新增 \(added) 首歌曲"
+                } else if removed > 0 {
+                    playlistSyncMessage = "同步完成：移除 \(removed) 首已删歌曲"
+                } else {
+                    playlistSyncMessage = "已是最新（共 \(detail.tracks.count) 首）"
+                }
+            }
+        } catch {
+            if !silent {
+                playlistSyncMessage = "同步失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    public func syncAllAutoSyncPlaylists(force: Bool = false) async {
+        let targets = playlists.filter { $0.isRemoteSynced && $0.autoSync }
+        for pl in targets {
+            await syncRemotePlaylist(id: pl.id, force: force, silent: true)
+        }
+    }
+
+    private func startPeriodicPlaylistAutoSync() {
+        playlistAutoSyncTask?.cancel()
+        playlistAutoSyncTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1800)) // 30 minutes
+                guard !Task.isCancelled, let self else { break }
+                await self.syncAllAutoSyncPlaylists(force: false)
+            }
+        }
     }
 
     // MARK: - Search & Plugins
