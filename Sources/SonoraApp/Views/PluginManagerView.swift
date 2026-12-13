@@ -5,89 +5,91 @@ import UniformTypeIdentifiers
 struct PluginManagerView: View {
     @Bindable var appState: AppState
     @State private var isDropTargeted = false
-    @State private var inspectedPluginId: String?
+    @State private var inspectedLogPluginId: String?
+    @State private var expandedDetailsPluginId: String?
     @State private var showRemoteImportSheet = false
     @State private var remoteScriptURLText = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("音乐源插件中心")
+        ZStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    // Clean Header: Title + Single Import Menu
+                    HStack(alignment: .center) {
+                        Text("音乐源")
                             .font(.system(size: 28, weight: .bold))
-                        Text("通过 macOS 原生 JavaScriptCore 沙箱兼容 LX Music 自定义源脚本及开放目录源插件")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    HStack(spacing: 10) {
-                        Button {
-                            Task { await appState.loadBundledSamplePlugins() }
-                        } label: {
-                            Label("载入示例模板", systemImage: "sparkles")
-                        }
-                        .buttonStyle(.bordered)
 
-                        Button {
-                            remoteScriptURLText = ""
-                            showRemoteImportSheet = true
-                        } label: {
-                            Label("从链接导入", systemImage: "link.badge.plus")
-                        }
-                        .buttonStyle(.bordered)
-
-                        Button {
-                            appState.promptAndInstallPlugin()
-                        } label: {
-                            Label("导入插件 (.js)", systemImage: "plus")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(appState.themeManager.accentColor)
-                    }
-                }
-                .padding(.top, 4)
-
-                if let success = appState.pluginSuccessBanner {
-                    HStack {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                        Text(success)
-                            .font(.subheadline)
                         Spacer()
-                        Button("关闭") { appState.pluginSuccessBanner = nil }
-                            .font(.caption)
+
+                        Menu {
+                            Button {
+                                appState.promptAndInstallPlugin()
+                            } label: {
+                                Label("导入本地脚本 (.js)...", systemImage: "doc.badge.plus")
+                            }
+
+                            Button {
+                                remoteScriptURLText = ""
+                                showRemoteImportSheet = true
+                            } label: {
+                                Label("从远程链接导入...", systemImage: "link")
+                            }
+
+                            Divider()
+
+                            Button {
+                                Task { await appState.loadBundledSamplePlugins() }
+                            } label: {
+                                Label("载入示例模板", systemImage: "sparkles")
+                            }
+                        } label: {
+                            Label("导入", systemImage: "plus")
+                                .font(.system(size: 13, weight: .semibold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(appState.themeManager.accentColor))
+                                .foregroundStyle(.white)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
                     }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.green.opacity(0.12)))
-                }
+                    .padding(.top, 4)
 
-                if let banner = appState.pluginErrorBanner {
-                    HStack {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text(banner)
-                            .font(.subheadline)
-                        Spacer()
-                        Button("关闭") { appState.pluginErrorBanner = nil }
-                            .font(.caption)
+                    // Compact Status Toasts
+                    if let success = appState.pluginSuccessBanner {
+                        compactBanner(
+                            icon: "checkmark.circle.fill",
+                            tint: .green,
+                            text: success,
+                            onDismiss: { appState.pluginSuccessBanner = nil }
+                        )
+                        .task(id: success) {
+                            try? await Task.sleep(for: .seconds(4))
+                            if appState.pluginSuccessBanner == success {
+                                withAnimation(.easeOut(duration: 0.2)) {
+                                    appState.pluginSuccessBanner = nil
+                                }
+                            }
+                        }
                     }
-                    .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
-                }
 
-                // Online Default Quality Policy Card
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("第三方源默认音质与降级策略")
-                        .font(.headline)
+                    if let error = appState.pluginErrorBanner {
+                        compactBanner(
+                            icon: "exclamationmark.triangle.fill",
+                            tint: .orange,
+                            text: error,
+                            onDismiss: { appState.pluginErrorBanner = nil }
+                        )
+                    }
 
-                    HStack(spacing: 24) {
+                    // Single-row Quality Policy Strip
+                    HStack(spacing: 16) {
                         HStack(spacing: 8) {
-                            Text("优先请求音质")
-                                .font(.subheadline)
+                            Text("默认音质")
+                                .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
                             Picker(
-                                "优先音质",
+                                "默认音质",
                                 selection: Binding(
                                     get: { appState.qualityPreference.preferredQuality },
                                     set: { newQ in
@@ -102,11 +104,14 @@ struct PluginManagerView: View {
                                 }
                             }
                             .labelsHidden()
-                            .frame(width: 190)
+                            .controlSize(.small)
+                            .frame(width: 175)
                         }
 
+                        Spacer()
+
                         Toggle(
-                            "首选音质不可用时自动降级",
+                            "不可用时自动降级",
                             isOn: Binding(
                                 get: { appState.qualityPreference.allowAutomaticFallback },
                                 set: { allow in
@@ -116,63 +121,81 @@ struct PluginManagerView: View {
                                 }
                             )
                         )
+                        .font(.system(size: 13))
                         .toggleStyle(.switch)
+                        .controlSize(.small)
                     }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(appState.themeManager.cardBackground))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(appState.themeManager.subtleStroke, lineWidth: 0.7))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(appState.themeManager.cardBackground)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(appState.themeManager.subtleStroke, lineWidth: 0.6)
+                    )
 
-                // Drag & Drop Zone
-                HStack(spacing: 12) {
-                    Image(systemName: "arrow.down.doc")
-                        .font(.title2)
-                        .foregroundStyle(isDropTargeted ? appState.themeManager.accentColor : .secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("拖拽 .js 音源脚本到此处快速导入")
-                            .font(.subheadline.weight(.medium))
-                        Text("自动识别 LX Custom Source (globalThis.lx) 与 Sonora Catalog Plugin (globalThis.sonoraPlugin)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(
-                            style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
-                        )
-                        .foregroundStyle(isDropTargeted ? appState.themeManager.accentColor : Color.secondary.opacity(0.35))
-                )
-                .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
-                    handleDroppedFiles(providers)
-                }
-
-                // Installed Plugins List
-                if appState.installedPlugins.isEmpty {
-                    Text("尚未安装任何音乐源插件。可点击右上角“导入插件 (.js)”导入自备源脚本，或点击“载入示例模板”体验架构。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    // Installed Sources Section
+                    if appState.installedPlugins.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "puzzlepiece.extension")
+                                .font(.system(size: 32, weight: .light))
+                                .foregroundStyle(.secondary.opacity(0.55))
+                            Text("暂无已安装的音乐源")
+                                .font(.headline)
+                            Text("将 .js 脚本拖入窗口，或点击右上角「导入」添加 LX 自定义源。")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 32)
-                } else {
-                    VStack(spacing: 12) {
-                        ForEach(appState.installedPlugins) { plugin in
-                            pluginCard(plugin)
+                        .padding(.vertical, 56)
+                    } else {
+                        VStack(spacing: 10) {
+                            ForEach(appState.installedPlugins) { plugin in
+                                pluginCard(plugin)
+                            }
                         }
                     }
                 }
+                .padding(24)
             }
-            .padding(24)
+            .contentMargins(.bottom, 96, for: .scrollContent)
+
+            // Drag & Drop Overlay (only visible while actively dragging a .js file over the page)
+            if isDropTargeted {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(appState.themeManager.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(appState.themeManager.accentColor.opacity(0.08))
+                    )
+                    .overlay {
+                        VStack(spacing: 8) {
+                            Image(systemName: "arrow.down.doc.fill")
+                                .font(.system(size: 28))
+                                .foregroundStyle(appState.themeManager.accentColor)
+                            Text("松开以导入 .js 音源脚本")
+                                .font(.headline)
+                        }
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 16)
+                        .sonoraGlassCard(cornerRadius: 14)
+                    }
+                    .padding(16)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
         }
-        .contentMargins(.bottom, 96, for: .scrollContent)
+        .animation(.easeInOut(duration: 0.16), value: isDropTargeted)
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            handleDroppedFiles(providers)
+        }
         .sheet(isPresented: $showRemoteImportSheet) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("从远程链接导入音源脚本")
+                Text("从远程链接导入音源")
                     .font(.headline)
-                Text("输入在线 .js 音源脚本地址（支持 LX 自定义源 / Sonora 目录源直链）。")
+                Text("输入在线 .js 音源脚本直链（支持 LX 自定义源 / Sonora 目录源）。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextField("https://example.com/source.js", text: $remoteScriptURLText)
@@ -189,7 +212,7 @@ struct PluginManagerView: View {
                     if appState.isImportingRemotePlugin {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在下载并校验脚本...")
+                        Text("正在下载并校验...")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -216,64 +239,141 @@ struct PluginManagerView: View {
                 }
             }
             .padding(20)
-            .frame(width: 460)
+            .frame(width: 440)
         }
+    }
+
+    // MARK: - Components
+
+    private func compactBanner(
+        icon: String,
+        tint: Color,
+        text: String,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 13))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(.system(size: 12.5))
+                .lineLimit(2)
+            Spacer()
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(0.11)))
     }
 
     @ViewBuilder
     private func pluginCard(_ plugin: InstalledPluginRecord) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            // Primary Row: Status Dot + Name + Version + Default Tag | Overflow Menu + Toggle
+            HStack(alignment: .center, spacing: 10) {
+                Circle()
+                    .fill(plugin.isEnabled ? Color.green : Color.secondary.opacity(0.35))
+                    .frame(width: 8, height: 8)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
                         Text(plugin.metadata.name)
-                            .font(.headline)
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .lineLimit(1)
 
-                        Text(plugin.kind == .lxCustomSource ? "LX 自定义音源" : "目录源插件")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(appState.themeManager.accentColor.opacity(0.14)))
-                            .foregroundStyle(appState.themeManager.accentColor)
-
-                        Text(formattedVersion(plugin.metadata.version))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        let ver = formattedVersion(plugin.metadata.version)
+                        if !ver.isEmpty {
+                            Text(ver)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                        }
 
                         if plugin.kind == .lxCustomSource && plugin.isPrimaryStreamSource {
-                            Text("当前默认播放源")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.green.opacity(0.18)))
+                            Text("默认")
+                                .font(.system(size: 10, weight: .semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(Color.green.opacity(0.15)))
                                 .foregroundStyle(.green)
                         }
                     }
 
-                    if !plugin.metadata.description.isEmpty {
-                        Text(plugin.metadata.description)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if !plugin.metadata.author.isEmpty {
-                        Text("作者：\(plugin.metadata.author)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(pluginSummaryLine(plugin))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: 12)
 
                 HStack(spacing: 10) {
-                    if plugin.kind == .lxCustomSource && !plugin.isPrimaryStreamSource {
-                        Button("设为默认源") {
-                            Task { await appState.setPrimaryStreamSource(id: plugin.id) }
+                    Menu {
+                        if plugin.kind == .lxCustomSource && !plugin.isPrimaryStreamSource {
+                            Button {
+                                Task { await appState.setPrimaryStreamSource(id: plugin.id) }
+                            } label: {
+                                Label("设为默认播放源", systemImage: "checkmark.circle")
+                            }
                         }
-                        .font(.caption)
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+
+                        Button {
+                            Task { await appState.reloadPlugin(id: plugin.id) }
+                        } label: {
+                            Label("重新加载 / 检查更新", systemImage: "arrow.clockwise")
+                        }
+
+                        if !plugin.capabilities.isEmpty {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    expandedDetailsPluginId = (expandedDetailsPluginId == plugin.id) ? nil : plugin.id
+                                }
+                            } label: {
+                                Label(
+                                    expandedDetailsPluginId == plugin.id ? "隐藏音质详情" : "查看音质详情",
+                                    systemImage: "waveform"
+                                )
+                            }
+                        }
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                if inspectedLogPluginId == plugin.id {
+                                    inspectedLogPluginId = nil
+                                } else {
+                                    inspectedLogPluginId = plugin.id
+                                    Task { await appState.refreshPluginLogs(id: plugin.id) }
+                                }
+                            }
+                        } label: {
+                            Label(
+                                inspectedLogPluginId == plugin.id ? "隐藏运行日志" : "查看运行日志",
+                                systemImage: "terminal"
+                            )
+                        }
+
+                        Divider()
+
+                        Button(role: .destructive) {
+                            Task { await appState.removePlugin(id: plugin.id) }
+                        } label: {
+                            Label("移除音源", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(Color.primary.opacity(0.05)))
                     }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("更多操作")
 
                     Toggle(
                         "",
@@ -290,99 +390,66 @@ struct PluginManagerView: View {
                 }
             }
 
-            // Supported platforms & qualities declared by this source
-            if !plugin.capabilities.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(plugin.capabilities) { cap in
-                            HStack(spacing: 6) {
-                                Text("\(cap.displayName) (\(cap.sourceKey))")
-                                    .font(.caption.weight(.semibold))
-                                ForEach(cap.qualities, id: \.self) { q in
-                                    Text(q.lxKey)
-                                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1.5)
-                                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08)))
-                                }
-                            }
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.05)))
-                        }
-                    }
-                }
-            }
-
+            // Inline Remote Update Alert (only shown when an update is available)
             if let alert = appState.pluginUpdateAlerts[plugin.id] {
                 let isUpdating = appState.updatingPluginIDs.contains(plugin.id)
                 let hasRemoteURL = appState.resolvedUpdateURL(for: plugin.id) != nil
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(appState.themeManager.accentColor)
-                            .padding(.top, 1)
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(appState.themeManager.accentColor)
 
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("发现音源远程更新")
-                                .font(.subheadline.weight(.semibold))
-                            Text(alert.log)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                        }
+                    Text(alert.log)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.primary.opacity(0.88))
+                        .lineLimit(2)
 
-                        Spacer()
-                    }
+                    Spacer(minLength: 8)
 
-                    HStack(spacing: 8) {
-                        if hasRemoteURL {
-                            Button {
-                                Task { await appState.applyRemoteUpdate(for: plugin.id) }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    if isUpdating {
-                                        ProgressView().controlSize(.mini)
-                                    } else {
-                                        Image(systemName: "arrow.triangle.2.circlepath")
-                                    }
-                                    Text(isUpdating ? "正在更新..." : "一键在线更新")
+                    if hasRemoteURL {
+                        Button {
+                            Task { await appState.applyRemoteUpdate(for: plugin.id) }
+                        } label: {
+                            HStack(spacing: 4) {
+                                if isUpdating {
+                                    ProgressView().controlSize(.mini)
                                 }
+                                Text(isUpdating ? "更新中..." : "一键更新")
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(appState.themeManager.accentColor)
-                            .controlSize(.small)
-                            .disabled(isUpdating)
-
-                            Button("浏览器打开") {
-                                appState.openPluginUpdateURL(for: plugin.id)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .disabled(isUpdating)
                         }
+                        .buttonStyle(.borderedProminent)
+                        .tint(appState.themeManager.accentColor)
+                        .controlSize(.small)
+                        .disabled(isUpdating)
 
-                        Spacer()
-
-                        Button("忽略") {
-                            Task { await appState.dismissPluginUpdateAlert(for: plugin.id) }
+                        Button {
+                            appState.openPluginUpdateURL(for: plugin.id)
+                        } label: {
+                            Image(systemName: "safari")
                         }
-                        .buttonStyle(.plain)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("在浏览器中打开更新链接")
                         .disabled(isUpdating)
                     }
+
+                    Button {
+                        Task { await appState.dismissPluginUpdateAlert(for: plugin.id) }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("忽略此次更新")
+                    .disabled(isUpdating)
                 }
-                .padding(12)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(appState.themeManager.accentColor.opacity(0.08))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(appState.themeManager.accentColor.opacity(0.24), lineWidth: 0.8)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(appState.themeManager.accentColor.opacity(0.07))
                 )
             }
 
@@ -392,54 +459,110 @@ struct PluginManagerView: View {
                     .foregroundStyle(.red)
             }
 
-            HStack(spacing: 12) {
-                Button("重新加载") {
-                    Task { await appState.reloadPlugin(id: plugin.id) }
-                }
-                .font(.caption)
-
-                Button(inspectedPluginId == plugin.id ? "隐藏运行日志" : "查看运行日志") {
-                    if inspectedPluginId == plugin.id {
-                        inspectedPluginId = nil
-                    } else {
-                        inspectedPluginId = plugin.id
-                        Task { await appState.refreshPluginLogs(id: plugin.id) }
+            // Optional Expandable Quality Details (hidden by default)
+            if expandedDetailsPluginId == plugin.id, !plugin.capabilities.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(plugin.capabilities) { cap in
+                        HStack(spacing: 8) {
+                            Text(cap.displayName)
+                                .font(.caption.weight(.medium))
+                                .frame(width: 78, alignment: .leading)
+                            Text(cap.qualities.map(\.lxKey).joined(separator: " · "))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    if !plugin.metadata.author.isEmpty || !plugin.metadata.description.isEmpty {
+                        Divider().opacity(0.4)
+                        Text([plugin.metadata.author.isEmpty ? nil : "作者：\(plugin.metadata.author)", plugin.metadata.description.isEmpty ? nil : plugin.metadata.description].compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
                     }
                 }
-                .font(.caption)
-
-                Spacer()
-
-                Button("移除", role: .destructive) {
-                    Task { await appState.removePlugin(id: plugin.id) }
-                }
-                .font(.caption)
-                .foregroundStyle(.red)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.035)))
             }
-            .buttonStyle(.plain)
 
-            if inspectedPluginId == plugin.id {
-                VStack(alignment: .leading, spacing: 4) {
+            // Optional Expandable Diagnostic Logs (hidden by default)
+            if inspectedLogPluginId == plugin.id {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("运行日志")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("刷新") {
+                            Task { await appState.refreshPluginLogs(id: plugin.id) }
+                        }
+                        .font(.caption)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(appState.themeManager.accentColor)
+
+                        Button("收起") {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                inspectedLogPluginId = nil
+                            }
+                        }
+                        .font(.caption)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                    }
+
                     if appState.selectedPluginLogs.isEmpty {
                         Text("暂无日志输出")
                             .font(.caption.monospaced())
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(appState.selectedPluginLogs) { log in
-                            Text("[\(log.level.rawValue.uppercased())] \(log.message)")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(log.level == .error ? .red : (log.level == .warning ? .orange : .secondary))
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 3) {
+                                ForEach(appState.selectedPluginLogs) { log in
+                                    Text("[\(log.level.rawValue.uppercased())] \(log.message)")
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(log.level == .error ? .red : (log.level == .warning ? .orange : .secondary))
+                                        .textSelection(.enabled)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .frame(maxHeight: 180)
                     }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.18)))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.04)))
             }
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(appState.themeManager.cardBackground))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(appState.themeManager.subtleStroke, lineWidth: 0.7))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(appState.themeManager.cardBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(appState.themeManager.subtleStroke, lineWidth: 0.6)
+        )
+    }
+
+    // MARK: - Helpers
+
+    private func pluginSummaryLine(_ plugin: InstalledPluginRecord) -> String {
+        if !plugin.capabilities.isEmpty {
+            let platformNames = plugin.capabilities.map(\.displayName).joined(separator: " · ")
+            if let highest = plugin.capabilities.flatMap(\.qualities).max() {
+                return "\(platformNames)  ·  最高 \(highest.shortBadge)"
+            }
+            return platformNames
+        }
+        if !plugin.metadata.description.isEmpty {
+            return plugin.metadata.description
+        }
+        if !plugin.metadata.author.isEmpty {
+            return "作者：\(plugin.metadata.author)"
+        }
+        return plugin.kind == .lxCustomSource ? "LX 自定义音源" : "目录源插件"
     }
 
     private func formattedVersion(_ raw: String) -> String {
