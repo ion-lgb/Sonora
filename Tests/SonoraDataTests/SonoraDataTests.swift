@@ -69,6 +69,32 @@ struct SonoraDataTests {
         #expect(favState == true)
         let fetched = try await store.fetchTrack(id: "t1")
         #expect(fetched?.isFavorite == true)
+
+        let remoteTrack = Track(
+            id: "remote-wy-123",
+            title: "Forever Yours",
+            artist: "Avicii",
+            album: "TIM",
+            duration: 240,
+            sourceKind: .remotePlugin,
+            sourceKey: "wy",
+            remoteId: "123",
+            availableQualities: [.hiRes24Bit]
+        )
+        try await store.upsertTracks([remoteTrack])
+        let remoteFavState = try await store.toggleFavorite(trackId: remoteTrack.id)
+        #expect(remoteFavState == true)
+
+        // Subsequent upsert (e.g. re-playing from search/playlist) must preserve is_favorite = 1
+        try await store.upsertTracks([remoteTrack])
+        let favorites = try await store.fetchFavoriteTracks()
+        #expect(favorites.count == 2)
+        #expect(Set(favorites.map(\.id)) == Set(["t1", remoteTrack.id]))
+
+        // Local-only query must still exclude remote tracks
+        let localOnly = try await store.fetchAllTracks(sourceKinds: [.local, .cue])
+        #expect(localOnly.count == 2)
+        #expect(!localOnly.contains(where: { $0.id == remoteTrack.id }))
     }
 
     @Test("SQLiteStore playlists, watched folders, plugins, and history")

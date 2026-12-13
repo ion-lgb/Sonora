@@ -328,6 +328,17 @@ public actor SQLiteStore {
         try deleteTracks(withIds: ids)
     }
 
+    public func fetchFavoriteTracks() throws -> [Track] {
+        let db = try requireDB()
+        let sql = "SELECT * FROM tracks WHERE is_favorite = 1 ORDER BY date_added DESC, title ASC;"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+            throw SQLiteError.prepareFailed(Migrations.errorMessage(db: db))
+        }
+        defer { sqlite3_finalize(stmt) }
+        return try readTracks(from: stmt)
+    }
+
     public func toggleFavorite(trackId: String) throws -> Bool {
         let db = try requireDB()
         let current = try fetchTrack(id: trackId)?.isFavorite ?? false

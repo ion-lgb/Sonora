@@ -289,13 +289,14 @@ struct TopPlayerToolbarView: View {
     private var moreControlsPopover: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let track = appState.currentTrack {
+                let isFav = appState.isFavorite(track)
                 Button {
                     showMorePopover = false
                     Task { await appState.toggleFavorite(track) }
                 } label: {
                     Label(
-                        track.isFavorite ? "取消喜欢" : "添加到我喜欢的音乐",
-                        systemImage: track.isFavorite ? "heart.fill" : "heart"
+                        isFav ? "取消喜欢" : "添加到我喜欢的音乐",
+                        systemImage: isFav ? "heart.fill" : "heart"
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

@@ -134,7 +134,8 @@ struct MainSplitView: View {
                 appState: appState,
                 title: "我喜欢的音乐",
                 subtitle: "共 \(appState.favoriteTracks.count) 首收藏曲目",
-                tracks: appState.favoriteTracks
+                tracks: appState.favoriteTracks,
+                showSourceBadge: true
             )
 
         case .playlist(let playlistId):
@@ -143,7 +144,8 @@ struct MainSplitView: View {
                 appState: appState,
                 title: playlistName,
                 subtitle: "共 \(appState.selectedPlaylistTracks.count) 首曲目",
-                tracks: appState.selectedPlaylistTracks
+                tracks: appState.selectedPlaylistTracks,
+                showSourceBadge: true
             )
 
         case .plugins:

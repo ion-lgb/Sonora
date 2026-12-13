@@ -7,6 +7,7 @@ struct LibraryTracksView: View {
     let title: String
     let subtitle: String?
     let tracks: [Track]
+    var showSourceBadge: Bool = false
 
     var body: some View {
         ScrollView {
@@ -63,7 +64,7 @@ struct LibraryTracksView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 64)
                 } else {
-                    TrackTableListView(appState: appState, tracks: tracks, showAlbumColumn: true)
+                    TrackTableListView(appState: appState, tracks: tracks, showAlbumColumn: true, showSourceBadge: showSourceBadge)
                 }
             }
             .padding(24)
@@ -216,14 +217,15 @@ private struct TrackRowView: View {
             .frame(width: 118, alignment: .leading)
 
             // Favorite heart + Duration
+            let isFav = appState.isFavorite(track)
             HStack(spacing: 8) {
-                if isHovered || track.isFavorite {
+                if isHovered || isFav {
                     Button {
                         Task { await appState.toggleFavorite(track) }
                     } label: {
-                        Image(systemName: track.isFavorite ? "heart.fill" : "heart")
+                        Image(systemName: isFav ? "heart.fill" : "heart")
                             .font(.system(size: 12))
-                            .foregroundStyle(track.isFavorite ? appState.themeManager.accentColor : .secondary)
+                            .foregroundStyle(isFav ? appState.themeManager.accentColor : .secondary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -280,7 +282,8 @@ private struct TrackRowView: View {
             Button {
                 Task { await appState.toggleFavorite(track) }
             } label: {
-                Label(track.isFavorite ? "取消喜欢" : "我喜欢", systemImage: track.isFavorite ? "heart.slash" : "heart")
+                let isFav = appState.isFavorite(track)
+                Label(isFav ? "取消喜欢" : "我喜欢", systemImage: isFav ? "heart.slash" : "heart")
             }
 
             if !appState.playlists.isEmpty {

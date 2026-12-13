@@ -226,17 +226,18 @@ struct ImmersiveLyricsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if let track {
+                    let isFav = appState.isFavorite(track)
                     HStack(spacing: 8) {
                         Button {
                             Task { await appState.toggleFavorite(track) }
                         } label: {
-                            Image(systemName: track.isFavorite ? "star.fill" : "star")
+                            Image(systemName: isFav ? "star.fill" : "star")
                                 .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(track.isFavorite ? ThemeManager.appleMusicRose : .white.opacity(0.88))
+                                .foregroundStyle(isFav ? ThemeManager.appleMusicRose : .white.opacity(0.88))
                                 .frame(width: 28, height: 28)
                                 .sonoraGlassCircle(interactive: true, clear: true)
                         }
-                        .help(track.isFavorite ? "取消喜欢" : "收藏歌曲")
+                        .help(isFav ? "取消喜欢" : "收藏歌曲")
 
                         Button {
                             showMorePopover.toggle()

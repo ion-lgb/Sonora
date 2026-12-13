@@ -83,6 +83,8 @@ public final class AppState {
 
     // Library data
     public var allTracks: [Track] = []
+    public var favoriteTracks: [Track] = []
+    public private(set) var favoriteTrackIDs: Set<String> = []
     public var playlists: [Playlist] = []
     public var selectedPlaylistTracks: [Track] = []
     public var watchedFolders: [WatchedFolder] = []
@@ -413,8 +415,8 @@ public final class AppState {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    public var favoriteTracks: [Track] {
-        allTracks.filter(\.isFavorite)
+    public func isFavorite(_ track: Track) -> Bool {
+        favoriteTrackIDs.contains(track.id)
     }
 
     public var losslessAndCueTracks: [Track] {
@@ -435,6 +437,12 @@ public final class AppState {
 
     public func reloadLibraryAndPlaylists() async {
         allTracks = (try? await store.fetchAllTracks(sourceKinds: [.local, .cue])) ?? []
+        let fetchedFavorites = (try? await store.fetchFavoriteTracks()) ?? []
+        favoriteTracks = fetchedFavorites
+        favoriteTrackIDs = Set(fetchedFavorites.map(\.id))
+        if let currentId = currentTrack?.id {
+            currentTrack?.isFavorite = favoriteTrackIDs.contains(currentId)
+        }
         playlists = (try? await store.fetchPlaylists()) ?? []
         watchedFolders = (try? await store.fetchWatchedFolders()) ?? []
         recentlyPlayed = (try? await store.fetchRecentlyPlayed(limit: 40)) ?? []
@@ -492,6 +500,17 @@ public final class AppState {
     public func toggleFavorite(_ track: Track) async {
         try? await store.upsertTracks([track])
         if let newFav = try? await store.toggleFavorite(trackId: track.id) {
+            if newFav {
+                favoriteTrackIDs.insert(track.id)
+                if !favoriteTracks.contains(where: { $0.id == track.id }) {
+                    var favoritedTrack = track
+                    favoritedTrack.isFavorite = true
+                    favoriteTracks.insert(favoritedTrack, at: 0)
+                }
+            } else {
+                favoriteTrackIDs.remove(track.id)
+                favoriteTracks.removeAll { $0.id == track.id }
+            }
             if currentTrack?.id == track.id {
                 currentTrack?.isFavorite = newFav
             }
@@ -873,7 +892,9 @@ public final class AppState {
         playGeneration &+= 1
         let gen = playGeneration
 
-        currentTrack = track
+        var normalizedTrack = track
+        normalizedTrack.isFavorite = favoriteTrackIDs.contains(track.id)
+        currentTrack = normalizedTrack
         playbackState = .loading
         currentTime = 0
         duration = track.duration
