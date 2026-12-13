@@ -8,11 +8,35 @@ import SwiftUI
 public final class ThemeManager {
     public var selectedTheme: SonoraThemeID = .appleMusicNative
     public var auraPalette: AlbumAuraPalette = .defaultAppleMusic
+    public private(set) var systemColorScheme: ColorScheme
 
     public static let appleMusicRose = Color(red: 0.980, green: 0.137, blue: 0.231) // #FA233B
 
+    @ObservationIgnored nonisolated(unsafe) private var systemThemeObserver: NSObjectProtocol?
+
     public init(selectedTheme: SonoraThemeID = .appleMusicNative) {
         self.selectedTheme = selectedTheme
+        self.systemColorScheme = Self.readSystemColorScheme()
+        self.systemThemeObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.systemColorScheme = Self.readSystemColorScheme()
+            }
+        }
+    }
+
+    deinit {
+        if let observer = systemThemeObserver {
+            DistributedNotificationCenter.default().removeObserver(observer)
+        }
+    }
+
+    private static func readSystemColorScheme() -> ColorScheme {
+        let style = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+        return style?.caseInsensitiveCompare("Dark") == .orderedSame ? .dark : .light
     }
 
     public var accentColor: Color {
@@ -32,6 +56,19 @@ public final class ThemeManager {
         switch selectedTheme {
         case .appleMusicNative:
             return nil // Follows system Light/Dark cleanly like Apple Music
+        case .obsidianStudio, .dynamicAlbumAura:
+            return .dark
+        case .porcelainDaylight:
+            return .light
+        }
+    }
+
+    /// Always returns a concrete `.light` or `.dark` scheme (resolving `.appleMusicNative` from macOS system settings)
+    /// so SwiftUI & AppKit window appearance always transition cleanly without getting stuck in dark mode.
+    public var resolvedColorScheme: ColorScheme {
+        switch selectedTheme {
+        case .appleMusicNative:
+            return systemColorScheme
         case .obsidianStudio, .dynamicAlbumAura:
             return .dark
         case .porcelainDaylight:
