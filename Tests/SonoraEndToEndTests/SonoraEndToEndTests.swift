@@ -78,7 +78,7 @@ struct SonoraEndToEndTests {
             _ = state1.themeManager.usesVibrancySidebar
             _ = state1.themeManager.preferredColorScheme
         }
-        state1.setTheme(.obsidianStudio)
+        state1.setTheme(.dark)
 
         // Exercise AlbumAuraExtractor with a real synthesized NSImage & nil
         let sampleImg = NSImage(size: NSSize(width: 64, height: 64))
@@ -130,7 +130,7 @@ struct SonoraEndToEndTests {
         let state2 = makeAppState(in: dir, enableBuiltInLXCatalog: false)
         await state2.bootstrapIfNeeded(attachSystemUI: false)
 
-        #expect(state2.themeManager.selectedTheme == .obsidianStudio)
+        #expect(state2.themeManager.selectedTheme == .dark)
         #expect(state2.qualityPreference == customQualityPref)
         #expect(state2.equalizerState.isEnabled == true)
         #expect(abs(state2.equalizerState.preampDb - 3.5) < 0.01)

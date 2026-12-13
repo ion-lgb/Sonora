@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 @Observable
 public final class ThemeManager {
-    public var selectedTheme: SonoraThemeID = .appleMusicNative
+    public var selectedTheme: SonoraThemeID = .system
     public var auraPalette: AlbumAuraPalette = .defaultAppleMusic
     public private(set) var systemColorScheme: ColorScheme
 
@@ -14,7 +14,7 @@ public final class ThemeManager {
 
     @ObservationIgnored nonisolated(unsafe) private var systemThemeObserver: NSObjectProtocol?
 
-    public init(selectedTheme: SonoraThemeID = .appleMusicNative) {
+    public init(selectedTheme: SonoraThemeID = .system) {
         self.selectedTheme = selectedTheme
         self.systemColorScheme = Self.readSystemColorScheme()
         self.systemThemeObserver = DistributedNotificationCenter.default().addObserver(
@@ -40,81 +40,41 @@ public final class ThemeManager {
     }
 
     public var accentColor: Color {
-        switch selectedTheme {
-        case .appleMusicNative:
-            return Self.appleMusicRose
-        case .obsidianStudio:
-            return Color(red: 0.98, green: 0.24, blue: 0.32)
-        case .porcelainDaylight:
-            return Self.appleMusicRose
-        case .dynamicAlbumAura:
-            return auraPalette.accent
-        }
+        Self.appleMusicRose
     }
 
     public var preferredColorScheme: ColorScheme? {
         switch selectedTheme {
-        case .appleMusicNative:
-            return nil // Follows system Light/Dark cleanly like Apple Music
-        case .obsidianStudio, .dynamicAlbumAura:
-            return .dark
-        case .porcelainDaylight:
-            return .light
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
         }
     }
 
-    /// Always returns a concrete `.light` or `.dark` scheme (resolving `.appleMusicNative` from macOS system settings)
-    /// so SwiftUI & AppKit window appearance always transition cleanly without getting stuck in dark mode.
+    /// Always returns a concrete `.light` or `.dark` scheme (resolving `.system` from macOS system settings)
+    /// so SwiftUI & AppKit window appearance always transition cleanly without getting stuck.
     public var resolvedColorScheme: ColorScheme {
         switch selectedTheme {
-        case .appleMusicNative:
-            return systemColorScheme
-        case .obsidianStudio, .dynamicAlbumAura:
-            return .dark
-        case .porcelainDaylight:
-            return .light
+        case .system: return systemColorScheme
+        case .light: return .light
+        case .dark: return .dark
         }
     }
 
     public var usesVibrancySidebar: Bool {
-        selectedTheme == .appleMusicNative || selectedTheme == .porcelainDaylight || selectedTheme == .dynamicAlbumAura
+        true
     }
 
     public var contentBackground: Color {
-        switch selectedTheme {
-        case .appleMusicNative:
-            return Color(nsColor: .windowBackgroundColor)
-        case .obsidianStudio:
-            return Color(red: 0.085, green: 0.088, blue: 0.098)
-        case .porcelainDaylight:
-            return Color(red: 0.975, green: 0.970, blue: 0.960)
-        case .dynamicAlbumAura:
-            return Color(red: 0.09, green: 0.09, blue: 0.11)
-        }
+        Color(nsColor: .windowBackgroundColor)
     }
 
     public var cardBackground: Color {
-        switch selectedTheme {
-        case .appleMusicNative:
-            return Color(nsColor: .controlBackgroundColor).opacity(0.75)
-        case .obsidianStudio:
-            return Color(red: 0.13, green: 0.135, blue: 0.15)
-        case .porcelainDaylight:
-            return Color.white.opacity(0.92)
-        case .dynamicAlbumAura:
-            return Color.white.opacity(0.08)
-        }
+        Color(nsColor: .controlBackgroundColor).opacity(0.75)
     }
 
     public var subtleStroke: Color {
-        switch selectedTheme {
-        case .obsidianStudio, .dynamicAlbumAura:
-            return Color.white.opacity(0.10)
-        case .porcelainDaylight:
-            return Color.black.opacity(0.08)
-        case .appleMusicNative:
-            return Color.primary.opacity(0.09)
-        }
+        Color.primary.opacity(0.09)
     }
 
     public func updateAura(with image: NSImage?) {

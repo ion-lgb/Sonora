@@ -83,16 +83,7 @@ struct MainSplitView: View {
 
     @ViewBuilder
     private var stageBackground: some View {
-        if appState.themeManager.selectedTheme == .dynamicAlbumAura {
-            let p = appState.themeManager.auraPalette
-            LinearGradient(
-                colors: [p.tertiary.opacity(0.65), Color(red: 0.08, green: 0.08, blue: 0.11)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        } else {
-            appState.themeManager.contentBackground
-        }
+        appState.themeManager.contentBackground
     }
 
     @ViewBuilder

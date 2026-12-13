@@ -4,8 +4,6 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var appState: AppState
 
-    private let themeColumns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 4)
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -13,12 +11,21 @@ struct SettingsView: View {
                     .font(.system(size: 28, weight: .bold))
                     .padding(.top, 4)
 
-                // MARK: - Appearance / Theme
-                settingsSection("外观主题") {
-                    LazyVGrid(columns: themeColumns, spacing: 12) {
-                        ForEach(SonoraThemeID.allCases) { theme in
-                            themeCard(theme)
+                // MARK: - Appearance (Light / Dark / System)
+                settingsSection("外观") {
+                    groupedCard {
+                        HStack(spacing: 14) {
+                            Text("界面外观")
+                                .font(.system(size: 13.5))
+                            Spacer()
+                            HStack(spacing: 12) {
+                                ForEach(SonoraThemeID.allCases) { theme in
+                                    appearanceOptionTile(theme)
+                                }
+                            }
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
                     }
                 }
 
@@ -287,70 +294,85 @@ struct SettingsView: View {
             .padding(.leading, 14)
     }
 
-    // MARK: - Theme Card
+    // MARK: - Appearance Tile (macOS System Settings style)
 
     @ViewBuilder
-    private func themeCard(_ theme: SonoraThemeID) -> some View {
+    private func appearanceOptionTile(_ theme: SonoraThemeID) -> some View {
         let isSelected = appState.themeManager.selectedTheme == theme
         Button {
             appState.setTheme(theme)
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    themeSwatch(for: theme)
-                    Spacer()
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(appState.themeManager.accentColor)
-                    }
-                }
-                Text(theme.displayName)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                Text(theme.subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(appState.themeManager.cardBackground)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? appState.themeManager.accentColor : appState.themeManager.subtleStroke,
-                        lineWidth: isSelected ? 1.8 : 0.6
+            VStack(spacing: 6) {
+                appearancePreview(for: theme)
+                    .frame(width: 68, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? appState.themeManager.accentColor : Color.primary.opacity(0.16),
+                                lineWidth: isSelected ? 2 : 0.7
+                            )
                     )
-            )
+
+                Text(theme.displayName)
+                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func themeSwatch(for theme: SonoraThemeID) -> some View {
-        let colors: [Color]
+    @ViewBuilder
+    private func appearancePreview(for theme: SonoraThemeID) -> some View {
         switch theme {
-        case .appleMusicNative:
-            colors = [ThemeManager.appleMusicRose, Color.primary.opacity(0.15), Color.secondary.opacity(0.2)]
-        case .obsidianStudio:
-            colors = [Color(red: 0.08, green: 0.09, blue: 0.1), Color(red: 0.98, green: 0.24, blue: 0.32), Color(red: 0.2, green: 0.22, blue: 0.26)]
-        case .porcelainDaylight:
-            colors = [Color(red: 0.98, green: 0.97, blue: 0.95), ThemeManager.appleMusicRose, Color(red: 0.88, green: 0.86, blue: 0.82)]
-        case .dynamicAlbumAura:
-            colors = [appState.themeManager.auraPalette.primary, appState.themeManager.auraPalette.secondary, appState.themeManager.auraPalette.accent]
-        }
-
-        return HStack(spacing: -5) {
-            ForEach(0..<colors.count, id: \.self) { i in
-                Circle()
-                    .fill(colors[i])
-                    .frame(width: 18, height: 18)
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 0.8))
+        case .light:
+            miniWindowPreview(isDark: false)
+        case .dark:
+            miniWindowPreview(isDark: true)
+        case .system:
+            ZStack {
+                miniWindowPreview(isDark: false)
+                miniWindowPreview(isDark: true)
+                    .mask(
+                        HStack(spacing: 0) {
+                            Color.clear
+                            Color.black
+                        }
+                    )
             }
+        }
+    }
+
+    private func miniWindowPreview(isDark: Bool) -> some View {
+        HStack(spacing: 0) {
+            (isDark ? Color(white: 0.17) : Color(white: 0.92))
+                .frame(width: 20)
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: 2) {
+                        Circle().fill(Color(red: 1.0, green: 0.37, blue: 0.34)).frame(width: 4, height: 4)
+                        Circle().fill(Color(red: 1.0, green: 0.74, blue: 0.18)).frame(width: 4, height: 4)
+                        Circle().fill(Color(red: 0.15, green: 0.79, blue: 0.25)).frame(width: 4, height: 4)
+                    }
+                    .padding(.top, 5)
+                    .padding(.leading, 4)
+                }
+
+            (isDark ? Color(white: 0.11) : Color.white)
+                .overlay(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(ThemeManager.appleMusicRose.opacity(0.85))
+                            .frame(width: 20, height: 4)
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(isDark ? Color.white.opacity(0.22) : Color.black.opacity(0.14))
+                            .frame(width: 32, height: 3.5)
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08))
+                            .frame(width: 24, height: 3.5)
+                    }
+                    .padding(6)
+                }
         }
     }
 }

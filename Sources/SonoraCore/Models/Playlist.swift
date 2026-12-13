@@ -84,28 +84,38 @@ public enum PlaybackState: String, Codable, Sendable {
 }
 
 public enum SonoraThemeID: String, Codable, Sendable, CaseIterable, Identifiable {
-    case appleMusicNative = "apple_music_native"
-    case obsidianStudio = "obsidian_studio"
-    case porcelainDaylight = "porcelain_daylight"
-    case dynamicAlbumAura = "dynamic_album_aura"
+    case system = "system"
+    case light = "light"
+    case dark = "dark"
 
     public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
-        case .appleMusicNative: return "Apple Music 原生"
-        case .obsidianStudio: return "Obsidian 黑曜石录音室"
-        case .porcelainDaylight: return "Porcelain 瓷白日光"
-        case .dynamicAlbumAura: return "专辑流光氛围"
+        case .system: return "跟随系统"
+        case .light: return "浅色"
+        case .dark: return "深色"
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .appleMusicNative: return "经典玫瑰红与原生毛玻璃，跟随系统明暗"
-        case .obsidianStudio: return "深炭黑专业混音台质感与高对比度仪表"
-        case .porcelainDaylight: return "温暖通透纸感浅色界面"
-        case .dynamicAlbumAura: return "根据当前专辑封面实时渲染主题光影"
+        case .system: return "自动适配 macOS 深浅外观"
+        case .light: return "始终使用浅色外观"
+        case .dark: return "始终使用深色外观"
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? "system"
+        switch raw {
+        case "light", "porcelain_daylight":
+            self = .light
+        case "dark", "obsidian_studio", "dynamic_album_aura":
+            self = .dark
+        default:
+            self = .system
         }
     }
 }
