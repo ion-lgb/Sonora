@@ -45,9 +45,9 @@ struct ImmersiveLyricsView: View {
                 .frame(maxWidth: 1120)
                 .padding(.horizontal, max(48, geo.size.width * 0.06))
                 .padding(.vertical, 48)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: geo.size.width, height: geo.size.height)
 
-                // Minimal Chrome: single collapse button cleanly below traffic lights + bottom-right view controls
+                // Minimal Chrome: single collapse button cleanly at top-left + bottom-right view controls
                 VStack {
                     HStack {
                         Button {
@@ -64,7 +64,7 @@ struct ImmersiveLyricsView: View {
                         .buttonStyle(.plain)
                         .help("收起歌词页 (⌘L)")
                         .padding(.leading, 20)
-                        .padding(.top, 38)
+                        .padding(.top, 24)
 
                         Spacer()
                     }
@@ -131,7 +131,10 @@ struct ImmersiveLyricsView: View {
                         .padding(.bottom, 18)
                     }
                 }
+                .frame(width: geo.size.width, height: geo.size.height)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
@@ -147,66 +150,64 @@ struct ImmersiveLyricsView: View {
         let w = max(size.width, 900)
         let h = max(size.height, 640)
         let orbSize = max(w, h) * 0.95
-        return ZStack {
-            Color(red: 0.065, green: 0.06, blue: 0.08)
-
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
-                let t = ctx.date.timeIntervalSinceReferenceDate
-                ZStack {
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                stops: [
-                                    .init(color: palette.primary.opacity(0.62), location: 0.0),
-                                    .init(color: palette.primary.opacity(0.26), location: 0.42),
-                                    .init(color: .clear, location: 0.82)
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: orbSize * 0.5
+        return Color(red: 0.065, green: 0.06, blue: 0.08)
+            .overlay {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { ctx in
+                    let t = ctx.date.timeIntervalSinceReferenceDate
+                    ZStack {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    stops: [
+                                        .init(color: palette.primary.opacity(0.62), location: 0.0),
+                                        .init(color: palette.primary.opacity(0.26), location: 0.42),
+                                        .init(color: .clear, location: 0.82)
+                                    ],
+                                    center: .center,
+                                    startRadius: 0,
+                                    endRadius: orbSize * 0.5
+                                )
                             )
-                        )
-                        .frame(width: orbSize, height: orbSize)
-                        .offset(x: cos(t * 0.16) * (w * 0.14) - w * 0.22, y: sin(t * 0.14) * (h * 0.14) - h * 0.16)
+                            .frame(width: orbSize, height: orbSize)
+                            .offset(x: cos(t * 0.16) * (w * 0.14) - w * 0.22, y: sin(t * 0.14) * (h * 0.14) - h * 0.16)
 
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                stops: [
-                                    .init(color: palette.secondary.opacity(0.54), location: 0.0),
-                                    .init(color: palette.secondary.opacity(0.22), location: 0.44),
-                                    .init(color: .clear, location: 0.84)
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: orbSize * 0.48
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    stops: [
+                                        .init(color: palette.secondary.opacity(0.54), location: 0.0),
+                                        .init(color: palette.secondary.opacity(0.22), location: 0.44),
+                                        .init(color: .clear, location: 0.84)
+                                    ],
+                                    center: .center,
+                                    startRadius: 0,
+                                    endRadius: orbSize * 0.48
+                                )
                             )
-                        )
-                        .frame(width: orbSize * 0.95, height: orbSize * 0.95)
-                        .offset(x: sin(t * 0.13) * (w * 0.16) + w * 0.24, y: cos(t * 0.17) * (h * 0.15) + h * 0.14)
+                            .frame(width: orbSize * 0.95, height: orbSize * 0.95)
+                            .offset(x: sin(t * 0.13) * (w * 0.16) + w * 0.24, y: cos(t * 0.17) * (h * 0.15) + h * 0.14)
 
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                stops: [
-                                    .init(color: palette.tertiary.opacity(0.46), location: 0.0),
-                                    .init(color: palette.tertiary.opacity(0.18), location: 0.45),
-                                    .init(color: .clear, location: 0.82)
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: orbSize * 0.42
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    stops: [
+                                        .init(color: palette.tertiary.opacity(0.46), location: 0.0),
+                                        .init(color: palette.tertiary.opacity(0.18), location: 0.45),
+                                        .init(color: .clear, location: 0.82)
+                                    ],
+                                    center: .center,
+                                    startRadius: 0,
+                                    endRadius: orbSize * 0.42
+                                )
                             )
-                        )
-                        .frame(width: orbSize * 0.84, height: orbSize * 0.84)
-                        .offset(x: cos(t * 0.10) * (w * 0.16), y: sin(t * 0.12) * (h * 0.16) + h * 0.08)
+                            .frame(width: orbSize * 0.84, height: orbSize * 0.84)
+                            .offset(x: cos(t * 0.10) * (w * 0.16), y: sin(t * 0.12) * (h * 0.16) + h * 0.08)
+                    }
                 }
             }
-
-            Rectangle()
-                .fill(Color.black.opacity(0.24))
-        }
-        .clipped()
+            .overlay(Color.black.opacity(0.24))
+            .frame(width: size.width, height: size.height)
+            .clipped()
     }
 
     // MARK: - Left Column (Apple Music Full-Screen Player Layout)
